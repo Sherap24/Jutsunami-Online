@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { hand, upturned } from '../tests/hand'
-import type { Match } from '../shared'
+import { cutaways, type Match } from '../shared'
 
 const mobile = { width: 390, height: 844 }
 const button = (page: Page, name: RegExp) => page.getByRole('button', { name })
@@ -99,9 +99,16 @@ test('two independent players resume, trade hits, agree on a KO and rematch', as
       await attacker.keyboard.press(keys[sign as keyof typeof keys])
     }
     await phase('attack')
+    const [first, second] = await Promise.all(
+      [host, guest].map((page) => page.locator('.stage .fx').getAttribute('aria-label')),
+    )
+    expect(first).toBeTruthy()
+    expect(second).toEqual(first)
+    return first!
   }
-  await hit(host, 3)
-  await attackFrame(host, 'aura', 777)
+  const opener = await hit(host, 3)
+  expect(cutaways).toContain(opener)
+  await attackFrame(host, 'opening-hit', 1500)
   await health(100, 66)
   await phase('battle')
   await guest.reload()
@@ -109,14 +116,18 @@ test('two independent players resume, trade hits, agree on a KO and rematch', as
   await button(guest, /resume duel/i).click()
   await phase('battle')
   await health(100, 66)
-  await hit(guest, 3)
+  const reply = await hit(guest, 3)
+  expect(cutaways).toContain(reply)
+  expect(reply).not.toEqual(opener)
+  await attackFrame(guest, 'reply-mobile', 1500)
   await health(66, 66)
   await phase('battle')
-  await hit(host, 2)
+  expect(await hit(host, 2)).toBe('Six Seven')
   await attackFrame(host, 'six-seven', 560)
   await health(66, 16)
   await phase('battle')
-  await hit(host, 4)
+  expect(await hit(host, 4)).toBe('Aura Overload')
+  await attackFrame(host, 'aura', 1190)
   await health(66, 0)
   await phase('results')
   await both((page) => expect(page.getByTestId('winner')).toContainText(/Zora/i))
@@ -133,6 +144,7 @@ test('two independent players resume, trade hits, agree on a KO and rematch', as
   await phase('countdown')
   await phase('battle')
   await health(100, 100)
+  await both((page) => expect(page.locator('.prompts .eyebrow')).not.toContainText(opener))
   expect(errors).toEqual([])
   await guest.close()
 })
@@ -188,6 +200,37 @@ test('practice, accessibility controls, and one-handed Six Seven', async ({ page
     await expect(page.getByText('Nailed it!')).toBeVisible()
     await expect(page.getByText('Nailed it!')).toBeHidden()
   }
+})
+
+test('watch all three comedy attacks on a phone without camera access', async ({ page }) => {
+  await page.setViewportSize(mobile)
+  await page.goto('http://127.0.0.1:4174/')
+  await button(page, /watch demo/i).click()
+  const punchlines = {
+    'Alien Pickup': 'No intelligent life',
+    'Talent Show': 'Mom ♥',
+    'Touch Grass': '9 years indoors',
+  }
+  for (const name of cutaways) {
+    await page.getByRole('button', { name, exact: true }).click()
+    const scene = page.locator('dialog .cut[aria-label="' + name + '"]')
+    await expect(scene).toContainText(punchlines[name])
+    await expect(scene.locator('.loss')).toHaveText('−34')
+    await attackFrame(page, name.toLowerCase().replace(' ', '-'), 1500)
+    const inside = await scene.evaluate((el) => {
+      const box = el.getBoundingClientRect()
+      return Array.from(el.querySelectorAll('span, em, .loss')).every((child) => {
+        const r = child.getBoundingClientRect()
+        return (
+          r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom
+        )
+      })
+    })
+    expect(inside, name + ' punchline should fit').toBe(true)
+  }
+  expect(await page.locator('video').evaluate((v) => (v as HTMLVideoElement).srcObject)).toBeNull()
+  await button(page, /done/i).click()
+  await expect(page.locator('dialog')).toBeHidden()
 })
 
 async function syntheticHands(page: Page) {

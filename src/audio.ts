@@ -1,3 +1,4 @@
+import type { AttackName } from '../shared'
 // Tiny oscillator envelopes. Audio is unlocked only by interaction.
 let ctx: AudioContext | undefined
 let master: GainNode
@@ -29,7 +30,29 @@ function tone(start: number, end: number, delay = 0, length = 0.15, type: Oscill
 export function chime(n = 0) {
   tone(440 * 2 ** (n / 5), 880 * 2 ** (n / 5))
 }
-export function impact(numbers: boolean) {
+export function impact(name: AttackName) {
+  if (name === 'Alien Pickup') {
+    // A little theremin, scanner pulse and a rejection buzzer.
+    for (let i = 0; i < 4; i++) tone(360 + 110 * i, 660 + 110 * i, 0.13 * i, 0.22)
+    tone(95, 470, 0.55, 0.51, 'triangle')
+    tone(123, 54, 1.04, 0.42, 'sawtooth')
+    tone(71, 30, 1.05, 0.4)
+    return
+  }
+  if (name === 'Touch Grass') {
+    for (let i = 0; i < 6; i++) tone(170 + 65 * i, 650 + i * 95, 0.12 * i, 0.16, 'triangle')
+    tone(133, 43, 0.84, 0.38)
+    for (const t of [1.08, 1.22, 1.64]) tone(1450, 2260, t, 0.12)
+    return
+  }
+  if (name === 'Talent Show') {
+    tone(140, 93, 0.17, 0.25, 'sawtooth')
+    tone(118, 76, 0.55, 0.25, 'sawtooth')
+    tone(113, 30, 0.84, 0.28)
+    ;[523, 659, 784, 1047].forEach((n, i) => tone(n, n, 1 + 0.09 * i, 0.48, 'triangle'))
+    return
+  }
+  const numbers = name === 'Six Seven'
   tone(100, 1200, 0, 0.74, 'triangle')
   if (numbers) for (let i = 0; i < 3; i++) tone(500 + i * 120, 170, 0.27 * i, 0.23)
   tone(190, 26, 0.84, 0.65, 'sawtooth')

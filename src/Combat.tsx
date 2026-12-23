@@ -1,10 +1,11 @@
 import { useEffect, useState, useRef, type CSSProperties } from 'react'
 import type { Match, Seat, Fighter, Sign } from '../shared'
+import { CutawayScene } from './Cutaways'
 import { Streaks } from './Streaks'
 import { impact, chime, fanfare } from './audio'
 import { Check, Copy, Download, RotateCcw, UserPlus, Crown } from 'lucide-react'
 import { invite } from './client'
-import { alternative } from '../shared'
+import { alternative, cutaways } from '../shared'
 import { Sequence, tips, labels } from './signs'
 
 const faces = ['/ember.webp', '/frost.webp']
@@ -123,7 +124,9 @@ export function Attack({
   reverse: boolean
 }) {
   const numbers = name === 'Six Seven'
-  useEffect(() => impact(numbers), [numbers])
+  useEffect(() => impact(name), [name])
+  if (name !== 'Aura Overload' && name !== 'Six Seven')
+    return <CutawayScene name={name} damage={damage} reverse={reverse} ko={ko} />
   return (
     <div className={'fx ' + (reverse ? 'reverse' : '') + (ko ? ' ko' : '')} aria-label={name}>
       <div className="trail" />
@@ -375,7 +378,13 @@ export function Practice({
       </button>
       {done && (
         <Attack
-          name={combo.includes('67') ? 'Six Seven' : 'Aura Overload'}
+          name={
+            combo.includes('67')
+              ? 'Six Seven'
+              : round % 5 === 4
+                ? 'Aura Overload'
+                : cutaways[(round - 1) % cutaways.length]
+          }
           damage={combo.includes('67') ? 50 : 34}
           ko={false}
           reverse={false}

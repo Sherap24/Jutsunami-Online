@@ -5,7 +5,7 @@ import { Sequence } from './signs'
 import { Streaks } from './Streaks'
 import { Attack } from './Combat'
 import { chime } from './audio'
-import { type Sign } from '../shared'
+import { cutaways, type Sign } from '../shared'
 
 export function Logo() {
   return (
@@ -148,39 +148,58 @@ export function Tutorial() {
 }
 
 // Spectator-only example. No room, camera or sign input.
+const reel = [...cutaways, 'Six Seven', 'Aura Overload'] as const
+const examples: Sign[][] = [
+  ['palm', 'fist', 'peace'],
+  ['peace', 'palm', 'fist'],
+  ['fist', 'peace', 'palm'],
+  ['fist', '67'],
+  ['palm', 'fist', 'peace', 'palm'],
+]
+
 export function Demo() {
+  const [scene, setScene] = useState(0)
   const [step, setStep] = useState(0)
+  const combo = examples[scene]
+  const hit = step === combo.length
+  const reverse = scene % 2 === 1
+  function show(i: number) {
+    setStep(0)
+    setScene(i)
+  }
   useEffect(() => {
-    const id = setInterval(() => setStep((v) => (v + 1) % 14), 800)
-    return () => clearInterval(id)
-  }, [])
-  const numbers = step >= 7
-  const combo: Sign[] = numbers ? ['fist', '67'] : ['palm', 'fist', 'peace']
-  const index = Math.min(3, step % 7)
-  const hit = index === 3
-  useEffect(() => {
-    if (!hit) chime(index)
-  }, [index, hit])
+    if (!hit) chime(step)
+    const id = setTimeout(
+      () => (hit ? show((scene + 1) % reel.length) : setStep(step + 1)),
+      hit ? 2500 : combo[step] === '67' ? 1200 : 520,
+    )
+    return () => clearTimeout(id)
+  }, [step, scene, hit, combo])
   return (
     <>
       <h2>Duel demo</h2>
+      <div className="reelNav">
+        {reel.map((name, i) => (
+          <button key={name} aria-pressed={scene === i} onClick={() => show(i)}>
+            {name}
+          </button>
+        ))}
+      </div>
       <div className="mini reel">
-        <img className={hit && numbers ? 'hitstop' : ''} src="/ember.webp" alt="" />
-        <img className={hit && !numbers ? 'hitstop' : ''} src="/frost.webp" alt="" />
+        <img className={hit && reverse ? 'hitstop' : ''} src="/ember.webp" alt="" />
+        <img className={hit && !reverse ? 'hitstop' : ''} src="/frost.webp" alt="" />
         {hit && (
           <Attack
-            damage={numbers ? 50 : 34}
-            name={numbers ? 'Six Seven' : 'Aura Overload'}
-            reverse={numbers}
+            damage={reel[scene] === 'Six Seven' ? 50 : 34}
+            name={reel[scene]}
+            reverse={reverse}
             ko={false}
           />
         )}
       </div>
-      <Sequence combo={combo} index={numbers && index === 2 ? 1 : index} />
+      <Sequence combo={combo} index={step} />
       <p>
-        {numbers
-          ? 'The tiger swaps palm heights twice and strikes back.'
-          : 'The fox finishes all three signs first and lands a hit.'}
+        {reverse ? 'Tiger' : 'Fox'} finishes first and lands {reel[scene]}!
       </p>
     </>
   )

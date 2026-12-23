@@ -1,5 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto'
-import { alternative } from '../shared'
+import { alternative, cutaways } from '../shared'
 import type { Fighter, Match, Seat, ServerEvent, Sign } from '../shared'
 
 // Public state is serialized as a whole. Seat credentials and connections stay separate.
@@ -10,6 +10,7 @@ type Room = {
   sessions: [Session, Session?]
   idleUntil: number
   started: number
+  opener: number
 }
 const IDLE = 30 * 60_000
 const RECONNECT = 45_000
@@ -44,8 +45,15 @@ function countdown(room: Room, now: number, next: boolean) {
   if (next) {
     state.round++
     state.sequence = sequence(state.round)
+    // Two different TV gags up front, then the motion special and energy
+    // finisher. Keep the selection fixed when a paused turn restarts.
+    state.attack =
+      state.round <= 2
+        ? cutaways[(room.opener + state.round - 1) % cutaways.length]
+        : state.sequence.includes('67')
+          ? 'Six Seven'
+          : 'Aura Overload'
   }
-  state.attack = state.sequence.includes('67') ? 'Six Seven' : 'Aura Overload'
   state.phase = 'countdown'
   state.turn = randomUUID()
   state.winner = null
@@ -128,6 +136,7 @@ export class Rooms {
     const room: Room = {
       state,
       started: 0,
+      opener: randomInt(cutaways.length),
       idleUntil: 0,
       sessions: [{ token: randomUUID(), peer: null, expires: Infinity }],
     }
@@ -217,6 +226,7 @@ export class Rooms {
           fighter(state.players[0]!.name, this.maxHp),
           fighter(state.players[1]!.name, this.maxHp),
         ]
+        if (vote === 'rematch') room.opener = (room.opener + 2) % cutaways.length
         state.round = 0
         countdown(room, now, true)
       }

@@ -2,6 +2,8 @@
 
 Two players race through the same hand signs. No accounts, microphone, public chat or camera sharing. Everything here runs separately from the Python desktop demo.
 
+Choose **Watch demo** to preview all five hits without enabling the camera. **Alien Pickup** scans and returns an earthling. **Touch Grass** catches a rare gamer outdoors. In **Talent Show**, one judge loves you unconditionally. Both players see the same two comedy hits in the opening rounds, then Six Seven and Aura Overload if the duel lasts that long. The next rematch opens with the unused gag.
+
 ## Run locally
 
 Use Node 24 LTS (minimum 22.12) with npm. From the repository root run these commands.

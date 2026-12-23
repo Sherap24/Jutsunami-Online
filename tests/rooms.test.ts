@@ -236,3 +236,29 @@ test('disconnecting both seats keeps independent recovery deadlines', () => {
   assert.equal(b.state.phase, 'countdown')
   assert.deepEqual(a.state, b.state)
 })
+
+test('cutaways agree on both screens, survive a pause, and rotate on a rematch', () => {
+  const { a, b, rooms, finish } = duel()
+  const openings = new Set()
+  for (let match = 0; match < 3; match++) {
+    const first = a.state.attack
+    openings.add(first)
+    const now = a.state.until
+    rooms.disconnect(b.send, now - 200)
+    rooms.receive(b.send, { type: 'resume', room: a.state.room, token: b.token }, now)
+    assert.equal(a.state.attack, first)
+    for (let i = 1; i <= 3; i++) {
+      assert.equal(a.state.attack, b.state.attack)
+      if (i < 3) assert.ok(['Alien Pickup', 'Touch Grass', 'Talent Show'].includes(a.state.attack))
+      if (i === 2) assert.notEqual(first, a.state.attack)
+      if (i === 3) assert.equal(a.state.attack, 'Six Seven')
+      finish(a, a.state.until + 500)
+      const end = a.state.until
+      rooms.tick(end)
+      if (i === 3)
+        for (const peer of [a, b])
+          rooms.receive(peer.send, { type: 'rematch', value: true }, end + 100)
+    }
+  }
+  assert.equal(openings.size, 3)
+})
