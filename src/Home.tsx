@@ -139,7 +139,9 @@ export function Tutorial() {
       <ol>
         <li>Allow your webcam, show a palm and share your private link.</li>
         <li>Ready up. Hold each sign in order with one hand. First to finish lands the hit.</li>
-        <li>For Six Seven, swap the heights of two open palms twice. First to zero HP loses!</li>
+        <li>
+          For Six Seven, face your palms up and swap their heights twice. First to zero HP loses!
+        </li>
       </ol>
     </>
   )

@@ -21,9 +21,9 @@ async function run() {
   self.onmessage = ({ data }: MessageEvent<Capture>) => {
     const { bitmap, at } = data
     try {
-      const { landmarks } = model.detectForVideo(bitmap, at)
+      const { landmarks, worldLandmarks } = model.detectForVideo(bitmap, at)
       // Neither camera images nor landmark arrays leave this inference pipeline.
-      const frame = gate.update(landmarks, at, bitmap.width / bitmap.height)
+      const frame = gate.update(landmarks, at, bitmap.width / bitmap.height, worldLandmarks)
       self.postMessage({ frame } satisfies Output)
     } finally {
       bitmap.close()

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { hand } from '../tests/hand'
+import { hand, upturned } from '../tests/hand'
 import type { Match } from '../shared'
 
 const mobile = { width: 390, height: 844 }
@@ -177,6 +177,12 @@ test('practice, accessibility controls, and one-handed Six Seven', async ({ page
   await button(page, /practice/i).click()
   await button(page, /start practice/i).click()
   await capture(page, 'practice')
+  await button(page, /practice six seven/i).click()
+  await expect(page.getByTestId('prompt')).toHaveAttribute('data-sign', '67')
+  await page.keyboard.press('4')
+  await expect(page.getByText('Nailed it!')).toBeVisible()
+  await expect(page.getByTestId('prompt')).toHaveAttribute('data-sign', '67')
+  await button(page, /all combos/i).click()
   for (const combo of ['123', '312', '1323']) {
     for (const key of combo) await page.keyboard.press(key)
     await expect(page.getByText('Nailed it!')).toBeVisible()
@@ -250,7 +256,8 @@ test('synthetic landmarks drive both workers through a full duel, including the 
     for (const sign of signs) {
       await expect(page.getByTestId('prompt')).toHaveAttribute('data-sign', sign!)
       if (sign === '67') {
-        const swap = (dy: number) => pose(page, hand(4, 0.26, 0.5 + dy), hand(4, 0.74, 0.5 - dy))
+        const swap = (dy: number) =>
+          pose(page, upturned(0.26, 0.5 + dy), upturned(0.74, 0.5 - dy, -1))
         await swap(0.14)
         await expect(page.getByText('Swap heights', { exact: true })).toBeVisible()
         await swap(-0.14)

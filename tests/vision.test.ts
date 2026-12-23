@@ -3,7 +3,7 @@ import test from 'node:test'
 import { evaluate, type Hand } from '../src/vision/evidence'
 import { TemporalGate } from '../src/vision/gate'
 
-import { hand } from './hand'
+import { hand, upturned } from './hand'
 test('static signs work on either side and across scales, with unknown for other poses', () => {
   for (const mirror of [-1, 1]) {
     for (const scale of [0.09, 0.12, 0.19]) {
@@ -111,7 +111,7 @@ test('67 rejects stillness, jitter, common motion, only one moving hand and cros
 test('67 rejects a missing or closed hand, stale swaps and isolated tracking spikes', () => {
   const sample = (d: number) => palms(0.5 + d, 0.5 - d)
   for (const frames of [
-    motion((i, d) => (i === 4 ? [hand()] : sample(d))),
+    motion((i, d) => (i >= 3 && i <= 6 ? [hand()] : sample(d))),
     motion((i, d) => (i === 8 ? [hand(), hand(0)] : sample(d))),
     motion((i, d) => (i === 5 || i === 7 ? sample(0) : sample(d))),
     motion((_, d) => sample(d), 320),
@@ -171,4 +171,36 @@ test('first held palm calibrates swap travel within a bounded range', () => {
   assert.equal(motion(0.1, 0.055), false)
   assert.equal(motion(0.22, 0.09), false)
   assert.equal(motion(0.22, 0.16), true)
+})
+
+test('67 follows cupped palms toward the lens despite foreshortening and brief loss', () => {
+  assert.notEqual(evaluate(upturned(0.28, 0.52), 1)?.pose, 'palm')
+  for (const gap of [-1, 4, 8]) {
+    const frames = motion((i, d) => {
+      const pair = [upturned(0.28, 0.48 + d), upturned(0.7, 0.54 - d, -1)]
+      return i === gap ? pair.slice(0, 1) : pair
+    })
+    assert.deepEqual(
+      frames.filter((f) => f.activated).map((f) => f.activated),
+      ['67'],
+    )
+    if (gap >= 0) assert.equal(frames[gap].activated, null)
+  }
+})
+
+test('67 uses local 3D finger bend without treating hand-relative coordinates as motion', () => {
+  const gate = new TemporalGate()
+  const bones = [hand(4), hand(4)]
+  const samples = [0.13, 0.13, 0, -0.13, -0.13, 0, 0.13, 0.13]
+  const outcomes = samples.map((d, i) =>
+    gate.update([upturned(0.25, 0.5 + d), upturned(0.75, 0.5 - d)], i * 80, 1, bones),
+  )
+  assert.equal(outcomes.at(-1)?.activated, '67')
+  const closed = new TemporalGate()
+  samples.forEach((d, i) =>
+    assert.equal(
+      closed.update(palms(0.5 + d, 0.5 - d), i * 80, 1, [hand(0), hand(4)]).activated,
+      null,
+    ),
+  )
 })

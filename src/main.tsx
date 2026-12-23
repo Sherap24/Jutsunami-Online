@@ -39,6 +39,7 @@ const drills: Sign[][] = [
   ['fist', 'peace', 'palm', 'fist'],
   ['peace', '67'],
 ]
+const sixOnly: Sign[] = ['67']
 type Mode = 'home' | 'setup' | 'online' | 'practice'
 const media = matchMedia('(prefers-reduced-motion: reduce)')
 
@@ -64,7 +65,8 @@ function App() {
   const [round, setRound] = useState(0)
   const [index, setIndex] = useState(0)
   const [alt, setAlt] = useState(0)
-  const combo = drills[round % drills.length]
+  const drill67 = solo && lesson === '67'
+  const combo: Sign[] = drill67 ? sixOnly : drills[round % drills.length]
   const video = useRef<HTMLVideoElement>(null)
   const session = useRef<AbortController | null>(null)
   const duel = useRef<Duel | null>(null)
@@ -192,10 +194,13 @@ function App() {
       : match?.phase === 'battle'
         ? match.sequence[match.players[seat]!.progress]
         : undefined
+  const guide = expected === '67' || (setup && lesson === '67' && calibrated)
   const hint =
-    expected && frame?.candidate && expected !== frame.candidate && expected !== '67'
-      ? 'Try ' + labels[expected].toLowerCase() + ' next'
-      : frame?.hint
+    guide && frame && frame.hands < 2 && frame.candidate !== '67'
+      ? 'Show both hands, palms up'
+      : expected && frame?.candidate && expected !== frame.candidate && expected !== '67'
+        ? 'Try ' + labels[expected].toLowerCase() + ' next'
+        : frame?.hint
   const onlineBattle = inRoom && match && !['lobby', 'results', 'left'].includes(match.phase)
   const showCamera =
     mode !== 'home' &&
@@ -300,6 +305,15 @@ function App() {
                 {frame?.candidate ? labels[frame.candidate] : 'Scanning'}
               </div>
             )}
+            {guide && camera === 'ready' && (
+              <div className="beats" aria-label="Six Seven motion">
+                <b className={frame?.progress && frame.candidate === '67' ? 'lit' : ''}>Start</b>
+                <b className={frame?.candidate === '67' && frame.progress >= 2 / 3 ? 'lit' : ''}>
+                  Swap
+                </b>
+                <b className={frame?.activated === '67' ? 'lit' : ''}>Back</b>
+              </div>
+            )}
             {frame && <div className="scan" style={{ width: frame.progress * 100 + '%' }} />}
           </div>
           {camera === 'failed' && <p role="alert">{problem}</p>}
@@ -354,6 +368,7 @@ function App() {
                   key={s}
                   type="button"
                   className={s === lesson ? 'chosen' : ''}
+                  aria-pressed={s === lesson}
                   onClick={() => setLesson(s)}
                 >
                   <Hand sign={s} />
@@ -368,7 +383,9 @@ function App() {
               disabled={camera !== 'ready' || !calibrated || (!solo && !resume && !name.trim())}
             >
               {solo
-                ? 'Start practice'
+                ? drill67
+                  ? 'Practice Six Seven'
+                  : 'Start practice'
                 : resume
                   ? 'Resume duel'
                   : room
@@ -378,7 +395,19 @@ function App() {
           </form>
         )}
         {mode === 'practice' && (
-          <Practice combo={combo} index={index} round={round + 1} alt={alt} />
+          <Practice
+            combo={combo}
+            index={index}
+            round={round + 1}
+            alt={alt}
+            drill67={drill67}
+            switchDrill={() => {
+              setLesson(drill67 ? 'palm' : '67')
+              setIndex(0)
+              setAlt(0)
+              setRound(0)
+            }}
+          />
         )}
         {inRoom &&
           (ended ? (

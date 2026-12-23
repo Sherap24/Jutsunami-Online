@@ -1181,3 +1181,46 @@ dialog .cta {
     width: 15px;
   }
 }
+.pair .hand:first-child {
+  --flip: 1;
+  --dy: -7px;
+}
+.pair .hand:last-child {
+  --flip: -1;
+  --dy: 7px;
+}
+.current .pair .hand,
+.chosen .pair .hand {
+  animation: swapHands 0.55s ease-in-out alternate infinite;
+}
+@keyframes swapHands {
+  from {
+    transform: translateY(var(--dy)) scaleX(var(--flip));
+  }
+  to {
+    transform: translateY(calc(-1 * var(--dy))) scaleX(var(--flip));
+  }
+}
+.beats {
+  position: absolute;
+  inset: auto 0 5px;
+  display: flex;
+  justify-content: center;
+  gap: 3px;
+  text-transform: uppercase;
+  font: 700 clamp(12px, 1.2vw, 16px) var(--narrow);
+}
+.beats b {
+  background: #111120da;
+  color: #fcf2de;
+  padding: 3px 5px;
+  transform: skew(-5deg);
+}
+.beats .lit {
+  color: var(--ink);
+  background: var(--ice);
+}
+.practiceSwap {
+  color: var(--gold);
+  margin-top: 16px;
+}

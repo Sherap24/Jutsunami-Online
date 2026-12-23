@@ -4,14 +4,28 @@ export const tips = {
   palm: 'Spread all your fingers and face your palm toward the camera.',
   fist: 'Curl your fingers and show your knuckles.',
   peace: 'Raise only your index and middle fingers. Make a V.',
-  '67': 'Open both palms. Lift one and lower the other. Swap heights twice.',
+  '67': 'Palms up like two trays. Lift one, lower the other, then swap twice.',
 }
 export function Hand({ sign }: { sign: Sign }) {
   if (sign === '67')
     return (
       <span className="pair">
-        <Hand sign="palm" />
-        <Hand sign="palm" />
+        {[0, 1].map((i) => (
+          <svg
+            key={i}
+            className="hand"
+            viewBox="0 0 54 58"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+          >
+            <path d="M3 29h9l8-6q4-3 9-2l7 2q4 3 0 6H24l11 1 12-7q6-2 5 5L37 41q-2 2-8 2l-17-3-9 2" />
+            <path d="M27 15V3l-6 6m6-6 6 6" />
+          </svg>
+        ))}
       </span>
     )
   return (

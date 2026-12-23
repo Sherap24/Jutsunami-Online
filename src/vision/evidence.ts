@@ -67,3 +67,47 @@ export function evaluate(hand: Hand, aspect: number): Evidence | null {
     y: (hand[0].y + hand[9].y) / 2,
   }
 }
+
+export type Palm = { x: number; y: number; open: boolean }
+
+/**
+ * A cupped hand seen edge-on has very little projected wrist-to-knuckle
+ * length. Use 3D finger bend independently of static pose classification.
+ * Use image coordinates only for motion; world coordinates are hand-local.
+ */
+export function motionPalm(hand: Hand, aspect: number, world?: Hand): Palm | null {
+  if (hand.length !== 21 || !Number.isFinite(aspect) || aspect <= 0) return null
+  const points = world?.length === 21 ? world : hand
+  const factor = points === hand ? aspect : 1
+  const distance = (i: number, j: number) => {
+    const a = points[i],
+      b = points[j]
+    return Math.hypot((a.x - b.x) * factor, a.y - b.y, (a.z - b.z) * factor)
+  }
+  const base = [0, 5, 9, 13, 17].map((i) => hand[i])
+  if (
+    base.some((p) => !Number.isFinite(p.x + p.y + p.z) || p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1)
+  )
+    return null
+  const spread = Math.hypot((hand[5].x - hand[17].x) * aspect, hand[5].y - hand[17].y)
+  const reach = Math.hypot((hand[0].x - hand[9].x) * aspect, hand[0].y - hand[9].y)
+  if (Math.max(spread, reach) < 0.034) return null
+  const width = distance(5, 17)
+  if (!Number.isFinite(width) || width < 0.002) return null
+  let extended = 0
+  for (const i of [5, 9, 13, 17]) {
+    const arc = distance(i, i + 1) + distance(i + 1, i + 2) + distance(i + 2, i + 3)
+    // Allow a relaxed bend and a poorly localized little finger. Reject
+    // folded fingers using the chord, even if tips point at the camera.
+    if (
+      arc > 0.24 * width &&
+      distance(i, i + 3) > 0.74 * arc &&
+      distance(0, i + 3) > 0.85 * distance(0, i)
+    )
+      extended++
+  }
+  // A weighted palm center avoids interpreting wrist rotation as a swap.
+  const center = (axis: 'x' | 'y') =>
+    0.5 * hand[0][axis] + 0.125 * (hand[5][axis] + hand[9][axis] + hand[13][axis] + hand[17][axis])
+  return { x: center('x'), y: center('y'), open: extended >= 3 }
+}

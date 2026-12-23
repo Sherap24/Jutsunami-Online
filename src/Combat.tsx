@@ -243,7 +243,7 @@ export function Arena({ match: m, seat, offset }: { match: Match; seat: Seat; of
 
 function swapHint(alt: number) {
   return (
-    'Swap palm heights twice or ' +
+    'Palms up • Swap twice or ' +
     alternative
       .slice(alt)
       .map((s) => labels[s])
@@ -345,11 +345,15 @@ export function Practice({
   index,
   round,
   alt,
+  drill67,
+  switchDrill,
 }: {
   combo: Sign[]
   index: number
   round: number
   alt: number
+  drill67: boolean
+  switchDrill: () => void
 }) {
   const done = index === combo.length
   useEffect(() => {
@@ -357,12 +361,18 @@ export function Practice({
   }, [index])
   return (
     <section className="practice center">
-      <div className="eyebrow">Solo practice • Combo {round}</div>
-      <h2>{done ? 'Nailed it!' : 'Match the signs'}</h2>
+      <div className="eyebrow">
+        {drill67 ? 'Six Seven • Try' : 'Solo practice • Combo'} {round}
+      </div>
+      <h2>{done ? 'Nailed it!' : drill67 ? 'Palms up!' : 'Match the signs'}</h2>
       <Sequence combo={combo} index={index} />
       <p>
         {done ? 'Next combo incoming…' : combo[index] === '67' ? swapHint(alt) : tips[combo[index]]}
       </p>
+      <button className="link practiceSwap" onClick={switchDrill}>
+        <RotateCcw />
+        {drill67 ? 'All combos' : 'Practice Six Seven'}
+      </button>
       {done && (
         <Attack
           name={combo.includes('67') ? 'Six Seven' : 'Aura Overload'}

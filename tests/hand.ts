@@ -23,3 +23,13 @@ export function hand(fingers = 4, x = 0.5, y = 0.5, scale = 0.12, mirror = 1): P
   }
   return points
 }
+
+// Foreshortened palms: fingers point toward the camera, pinky curled.
+// Screen-space hand height is small, but finger depth is still present.
+export function upturned(x: number, y: number, side = 1) {
+  return hand(3, x, y, 0.105, side).map((p) => ({
+    x: p.x,
+    y: y + (p.y - y) * 0.18,
+    z: (p.y - y) * 0.55,
+  }))
+}
