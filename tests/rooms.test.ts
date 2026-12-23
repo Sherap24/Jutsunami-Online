@@ -1,0 +1,238 @@
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import test from 'node:test'
+import { WebSocket } from 'ws'
+import { Rooms } from '../server/rooms'
+import { attachSocket } from '../server/socket'
+import type { Match, ServerEvent, Sign } from '../shared'
+
+function peer() {
+  const events: ServerEvent[] = []
+  let state: Match
+  let token: string
+  return {
+    send(event: ServerEvent) {
+      events.push(structuredClone(event))
+      if (event.type === 'state') state = structuredClone(event.state)
+      if (event.type === 'welcome') token = event.token
+    },
+    get state() {
+      return state
+    },
+    get token() {
+      return token
+    },
+    get last() {
+      return events.at(-1)
+    },
+  }
+}
+
+function duel(hp = 100) {
+  const rooms = new Rooms(hp)
+  const a = peer(),
+    b = peer()
+  rooms.receive(a.send, { type: 'create', name: ' Ada ' }, 0)
+  const room = a.state.room
+  rooms.receive(b.send, { type: 'join', room, name: 'Bob' }, 0)
+  rooms.receive(a.send, { type: 'ready', value: true }, 0)
+  rooms.receive(b.send, { type: 'ready', value: true }, 0)
+  const sign = (player: typeof a, index: number, sign: Sign, now: number, turn = a.state.turn) =>
+    rooms.receive(player.send, { type: 'sign', index, sign, turn }, now)
+  const finish = (player: typeof a, now: number) =>
+    a.state.sequence.forEach((s, i) => sign(player, i, s, now))
+  return { rooms, a, b, room, sign, finish }
+}
+
+test('invalid room, name, join and resume attempts never replace seats or leak credentials', () => {
+  const { rooms, a, b, room } = duel()
+  const outsider = peer()
+  assert.match(room, /^[A-Z2-9]{6}$/)
+  assert.equal(a.state.players[0]?.name, 'Ada')
+  assert.notEqual(a.token, b.token)
+  assert.ok(!JSON.stringify(a.state).includes(b.token))
+  for (const attempt of [
+    { type: 'join', room: 'expired', name: 'Bob' },
+    { type: 'join', room, name: 'Charlie' },
+    { type: 'create', name: '  ' },
+    { type: 'create', name: 'x'.repeat(17) },
+    { type: 'create', name: 'a\u202Eb' },
+    { type: 'resume', room, token: 'bad' },
+  ]) {
+    rooms.receive(outsider.send, attempt, 10)
+    assert.equal(outsider.last?.type, 'error')
+  }
+  assert.deepEqual(a.state, b.state)
+  assert.equal(a.state.phase, 'countdown')
+})
+
+test('server receipt order resolves simultaneous finishes exactly once and ignores stale inputs', () => {
+  const { rooms, a, b, sign, finish } = duel()
+  assert.equal(a.state.until, 3000)
+  assert.deepEqual(a.state.sequence, ['palm', 'fist', 'peace'])
+  finish(a, 2999)
+  rooms.tick(3000)
+  sign(a, 1, 'fist', 3000)
+  sign(a, 0, 'fist', 3000)
+  assert.equal(a.state.players[0]?.progress, 0)
+  const first = a.state.turn
+  for (const player of [a, b]) {
+    sign(player, 0, 'palm', 3100)
+    sign(player, 0, 'palm', 3100)
+    sign(player, 1, 'fist', 3200)
+  }
+  sign(b, 2, 'peace', 3300)
+  sign(a, 2, 'peace', 3300)
+  sign(b, 2, 'peace', 3300)
+  assert.deepEqual(a.state, b.state)
+  assert.equal(a.state.winner, 1)
+  assert.equal(a.state.players[0]?.hp, 66)
+  assert.equal(a.state.players[1]?.hp, 100)
+  assert.equal(b.state.players[1]?.fastest, 300)
+  assert.equal(a.state.phase, 'attack')
+  rooms.tick(5800)
+  assert.equal(a.state.round, 2)
+  assert.notEqual(a.state.turn, first)
+  sign(a, 0, a.state.sequence[0], 7301, first)
+  assert.equal(a.state.players[0]?.progress, 0)
+})
+
+test('both clients agree on knockout, stats and unanimous rematch', () => {
+  const { rooms, a, b, finish } = duel()
+  for (let i = 1; i <= 3; i++) {
+    const start = a.state.until
+    rooms.tick(start)
+    assert.equal(a.state.round, i)
+    finish(a, start + 300 * i)
+    assert.equal(a.state.damage, i === 3 ? 32 : 34)
+    rooms.tick(a.state.until)
+  }
+  assert.equal(a.state.attack, 'Six Seven')
+  assert.deepEqual(a.state, b.state)
+  assert.equal(a.state.phase, 'results')
+  assert.equal(a.state.winner, 0)
+  assert.equal(a.state.players[0]?.hits, 3)
+  assert.equal(a.state.players[0]?.fastest, 300)
+  assert.equal(a.state.players[1]?.hp, 0)
+  const vote = { type: 'rematch', value: true }
+  rooms.receive(a.send, vote, 16000)
+  rooms.receive(a.send, vote, 16001)
+  assert.equal(a.state.phase, 'results')
+  rooms.receive(b.send, vote, 16002)
+  assert.equal(b.state.phase, 'countdown')
+  assert.equal(b.state.round, 1)
+  assert.equal(b.state.winner, null)
+  for (const player of b.state.players) {
+    assert.equal(player?.hits, 0)
+    assert.equal(player?.hp, 100)
+    assert.equal(player?.rematch, false)
+    assert.equal(player?.fastest, null)
+  }
+  assert.deepEqual(a.state, b.state)
+})
+
+test('one-handed Six Seven route validates every step and respects configured HP', () => {
+  const { rooms, a, sign, finish } = duel(160)
+  for (let i = 0; i < 2; i++) {
+    finish(a, a.state.until + 100)
+    rooms.tick(a.state.until)
+  }
+  const now = a.state.until + 200
+  assert.equal(a.state.sequence[1], '67')
+  sign(a, 0, a.state.sequence[0], now)
+  sign(a, 1, 'peace', now)
+  sign(a, 1, 'peace', now)
+  sign(a, 2, 'peace', now)
+  assert.equal(a.state.players[0]?.alt, 1)
+  sign(a, 2, 'fist', now)
+  sign(a, 3, 'peace', now)
+  assert.equal(a.state.damage, 50)
+  assert.equal(a.state.players[1]?.hp, 42)
+  rooms.tick(a.state.until)
+  assert.equal(a.state.sequence.length, 4)
+})
+
+test('refresh rotates turns, preserves damage, and retires the previous socket', () => {
+  const { rooms, a, b, room, finish, sign } = duel()
+  finish(a, 3050)
+  rooms.disconnect(b.send, 3100)
+  rooms.tick(5550)
+  assert.equal(a.state.phase, 'paused')
+  assert.equal(a.state.players[1]?.hp, 66)
+  const replacement = peer()
+  rooms.receive(replacement.send, { type: 'resume', token: b.token, room }, 6000)
+  assert.equal(a.state.phase, 'countdown')
+  assert.deepEqual(a.state, replacement.state)
+  const stale = a.state.turn
+  sign(a, 0, a.state.sequence[0], 9150)
+  assert.equal(a.state.players[0]?.progress, 1)
+  const refresh = peer()
+  rooms.receive(refresh.send, { type: 'resume', token: b.token, room }, 9300)
+  rooms.disconnect(replacement.send, 9301)
+  assert.equal(replacement.last?.type, 'error')
+  assert.notEqual(a.state.turn, stale)
+  assert.equal(refresh.state.players[0]?.progress, 0)
+  assert.equal(a.state.players[1]?.hp, 66)
+  sign(a, 0, a.state.sequence[0], 12600, stale)
+  finish(replacement, 12601)
+  assert.equal(a.state.players[0]?.progress, 0)
+  assert.equal(a.state.players[1]?.progress, 0)
+  finish(refresh, 12602)
+  assert.equal(a.state.winner, 1)
+})
+
+test('leave, idle and reconnect deadlines release rooms, including for late arrivals', () => {
+  for (const reason of ['leave', 'idle', 'disconnect']) {
+    const { rooms, a, b, room } = duel()
+    if (reason === 'leave') rooms.receive(b.send, { type: 'leave' }, 1)
+    if (reason === 'disconnect') rooms.disconnect(b.send, 1)
+    const now = reason === 'idle' ? 1_800_000 : 45001
+    rooms.receive(b.send, { type: 'resume', room, token: b.token }, now)
+    assert.equal(a.state.phase, 'left')
+    // Already-connected idle sockets get the final state before any new command.
+    rooms.receive(b.send, { type: 'resume', room, token: b.token }, now + 1)
+    assert.equal(b.last?.type, 'error')
+    rooms.receive(a.send, { type: 'create', name: 'New' }, now + 1)
+    assert.equal(a.state.phase, 'lobby')
+  }
+})
+
+test('WebSocket transport checks origin, synchronizes clocks and rejects invalid JSON', async (t) => {
+  const server = createServer()
+  attachSocket(server)
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => server.close())
+  const address = server.address()
+  assert.ok(address && typeof address !== 'string')
+  const host = '127.0.0.1:' + address.port
+  const url = 'ws://' + host + '/ws'
+  const denied = new WebSocket(url, { origin: 'https://example.org' })
+  await assert.rejects(once(denied, 'open'))
+  const ws = new WebSocket(url, { origin: 'http://' + host })
+  t.after(() => ws.terminate())
+  await once(ws, 'open')
+  ws.send(JSON.stringify({ type: 'ping', at: 42 }))
+  const [data] = await once(ws, 'message')
+  const pong = JSON.parse(data.toString())
+  assert.equal(pong.type, 'pong')
+  assert.equal(pong.at, 42)
+  assert.ok(Number.isFinite(pong.now))
+  ws.send('not JSON')
+  const [code] = await once(ws, 'close')
+  assert.equal(code, 1007)
+})
+
+test('disconnecting both seats keeps independent recovery deadlines', () => {
+  const { rooms, a, b, room } = duel()
+  rooms.disconnect(a.send, 1000)
+  rooms.disconnect(b.send, 2000)
+  rooms.receive(a.send, { type: 'resume', room, token: a.token }, 45000)
+  assert.equal(a.state.phase, 'paused')
+  assert.equal(a.state.until, 47000)
+  rooms.tick(46000)
+  rooms.receive(b.send, { type: 'resume', room, token: b.token }, 46001)
+  assert.equal(b.state.phase, 'countdown')
+  assert.deepEqual(a.state, b.state)
+})
