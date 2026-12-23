@@ -1,0 +1,4 @@
+public/vision/
+test-results/
+playwright-report/
+.env*
