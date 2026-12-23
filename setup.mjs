@@ -19,3 +19,17 @@ if (!valid(await readFile(file).catch(() => ''))) {
   if (!valid(data)) throw Error('Unexpected hand model checksum')
   await writeFile(file, data)
 }
+
+// Ship dependency notices alongside the browser bundle.
+for (const pkg of [
+  'react',
+  'react-dom',
+  'scheduler',
+  'lucide-react',
+  '@fontsource/barlow',
+  '@fontsource/barlow-condensed',
+  '@fontsource/anton',
+  '@fontsource/bangers',
+]) {
+  await cp('node_modules/' + pkg + '/LICENSE', 'public/licenses/' + pkg.split('/').pop() + '.txt')
+}

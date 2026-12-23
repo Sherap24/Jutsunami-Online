@@ -2,24 +2,10 @@ import { ArrowRight, CircleHelp, Crosshair, Play, Swords, ShieldCheck } from 'lu
 import { useEffect, useState } from 'react'
 import { Sequence } from './signs'
 
-export function Streaks() {
-  return (
-    <div aria-hidden className="streaks">
-      {Array.from({ length: 65 }, (_, i) => (
-        <i
-          key={i}
-          style={{
-            top: ((i * 73) % 100) + '%',
-            left: ((i * 47) % 100) + '%',
-            width: (i % 6) + 2 + 'px',
-            animationDelay: -i * 0.34 + 's',
-            animationDuration: 4 + (i % 6) + 's',
-          }}
-        />
-      ))}
-    </div>
-  )
-}
+import { Streaks } from './Streaks'
+import { Attack } from './Combat'
+import { chime } from './audio'
+import { type Sign } from '../shared'
 
 export function Logo() {
   return (
@@ -118,7 +104,7 @@ export function Home({
           <ShieldCheck />
           Your camera stays on your device
         </span>
-        <button className="demoBtn" onClick={demo}>
+        <button className="demoBtn" aria-label="Watch demo" onClick={demo}>
           <Play fill="currentColor" />
           Watch demo
         </button>
@@ -155,6 +141,45 @@ export function Tutorial() {
         <li>Ready up. Hold each sign in order with one hand. First to finish lands the hit.</li>
         <li>For Six Seven, swap the heights of two open palms twice. First to zero HP loses!</li>
       </ol>
+    </>
+  )
+}
+
+// Spectator-only example. No room, camera or sign input.
+export function Demo() {
+  const [step, setStep] = useState(0)
+  useEffect(() => {
+    const id = setInterval(() => setStep((v) => (v + 1) % 14), 800)
+    return () => clearInterval(id)
+  }, [])
+  const numbers = step >= 7
+  const combo: Sign[] = numbers ? ['fist', '67'] : ['palm', 'fist', 'peace']
+  const index = Math.min(3, step % 7)
+  const hit = index === 3
+  useEffect(() => {
+    if (!hit) chime(index)
+  }, [index, hit])
+  return (
+    <>
+      <h2>Duel demo</h2>
+      <div className="mini reel">
+        <img className={hit && numbers ? 'hitstop' : ''} src="/ember.webp" alt="" />
+        <img className={hit && !numbers ? 'hitstop' : ''} src="/frost.webp" alt="" />
+        {hit && (
+          <Attack
+            damage={numbers ? 50 : 34}
+            name={numbers ? 'Six Seven' : 'Aura Overload'}
+            reverse={numbers}
+            ko={false}
+          />
+        )}
+      </div>
+      <Sequence combo={combo} index={numbers && index === 2 ? 1 : index} />
+      <p>
+        {numbers
+          ? 'The tiger swaps palm heights twice and strikes back.'
+          : 'The fox finishes all three signs first and lands a hit.'}
+      </p>
     </>
   )
 }

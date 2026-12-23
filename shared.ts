@@ -1,5 +1,6 @@
 export const signs = ['palm', 'fist', 'peace', '67'] as const
 export type Sign = (typeof signs)[number]
+export const alternative: Sign[] = ['peace', 'fist', 'peace']
 export type Seat = 0 | 1
 export type Fighter = {
   name: string

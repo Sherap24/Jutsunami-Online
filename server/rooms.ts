@@ -1,4 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto'
+import { alternative } from '../shared'
 import type { Fighter, Match, Seat, ServerEvent, Sign } from '../shared'
 
 // Public state is serialized as a whole. Seat credentials and connections stay separate.
@@ -13,7 +14,6 @@ type Room = {
 const IDLE = 30 * 60_000
 const RECONNECT = 45_000
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-const alternative: Sign[] = ['peace', 'fist', 'peace']
 
 function fighter(name: string, hp: number): Fighter {
   return {

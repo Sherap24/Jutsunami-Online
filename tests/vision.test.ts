@@ -1,33 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { evaluate, type Hand, type Point } from '../src/vision/evidence'
+import { evaluate, type Hand } from '../src/vision/evidence'
 import { TemporalGate } from '../src/vision/gate'
 
-// Same joint chains and offsets as src/jutsunami/synthetic.py::make_hand.
-// These test geometry and timing, not detector quality or real hands.
-function hand(fingers = 4, x = 0.5, y = 0.5, scale = 0.12, mirror = 1): Point[] {
-  const point = (dx: number, dy: number) => ({
-    x: x + mirror * dx * scale,
-    y: y + dy * scale,
-    z: 0,
-  })
-  const points = [point(0, 0.55)]
-  for (const [i, offset] of [-0.58, -0.35, -0.1, 0.18, 0.44].entries()) {
-    const direction = offset > 0 ? -1 : 1
-    points.push(point(offset, 0))
-    if (i > 0 && i <= fingers) {
-      points.push(point(offset, -0.3), point(offset, -0.62), point(offset, -0.96))
-    } else {
-      points.push(
-        point(offset, -0.18),
-        point(offset + 0.22 * direction, -0.03),
-        point(offset + 0.2 * direction, 0.2),
-      )
-    }
-  }
-  return points
-}
-
+import { hand } from './hand'
 test('static signs work on either side and across scales, with unknown for other poses', () => {
   for (const mirror of [-1, 1]) {
     for (const scale of [0.09, 0.12, 0.19]) {
@@ -176,4 +152,23 @@ test('67 accepts a continuous alternating wave with level transitions at differe
     }
     assert.deepEqual(events, ['67'])
   }
+})
+
+test('first held palm calibrates swap travel within a bounded range', () => {
+  function motion(scale: number, span: number) {
+    const gate = new TemporalGate()
+    for (const t of [0, 100, 200]) gate.update([hand(4, 0.5, 0.5, scale)], t)
+    const positions = [1, 1, -1, -1, 1, 1]
+    return positions.some(
+      (s, i) =>
+        gate.update(
+          [hand(4, 0.25, 0.5 + (s * span) / 2, scale), hand(4, 0.75, 0.5 - (s * span) / 2, scale)],
+          500 + 100 * i,
+        ).activated === '67',
+    )
+  }
+  assert.equal(motion(0.1, 0.09), true)
+  assert.equal(motion(0.1, 0.055), false)
+  assert.equal(motion(0.22, 0.09), false)
+  assert.equal(motion(0.22, 0.16), true)
 })

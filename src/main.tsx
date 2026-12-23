@@ -18,8 +18,8 @@ import {
   ShieldCheck,
   CircleHelp,
 } from 'lucide-react'
-import { type Sign, signs } from '../shared'
-import { Home, Tutorial } from './Home'
+import { type Sign, signs, alternative } from '../shared'
+import { Home, Tutorial, Demo } from './Home'
 import { Arena, Practice, Lobby, Results } from './Combat'
 import { Duel, initial, tokenFor } from './client'
 import { Hand, labels, tips } from './signs'
@@ -49,7 +49,7 @@ function App() {
   const [connection, setConnection] = useState(initial)
   const { match, seat, status, rtt, error, offset } = connection
   const [solo, setSolo] = useState(false)
-  const [modal, setModal] = useState<'help' | 'settings' | null>(null)
+  const [modal, setModal] = useState<'help' | 'settings' | 'demo' | null>(null)
   const [mute, setMute] = useState(localStorage.getItem('mute') === 'true')
   const [reduced, setReduced] = useState(localStorage.getItem('motion') === 'true' || media.matches)
   const [shake, setShake] = useState(localStorage.getItem('shake') !== 'false')
@@ -63,6 +63,7 @@ function App() {
   const [learned, setLearned] = useState<Sign[]>([])
   const [round, setRound] = useState(0)
   const [index, setIndex] = useState(0)
+  const [alt, setAlt] = useState(0)
   const combo = drills[round % drills.length]
   const video = useRef<HTMLVideoElement>(null)
   const session = useRef<AbortController | null>(null)
@@ -97,8 +98,16 @@ function App() {
         chime()
         setLearned([...learned, sign])
       }
-    } else if (mode === 'practice' && sign === combo[index]) setIndex(index + 1)
-    else if (inRoom) duel.current?.play(sign)
+    } else if (mode === 'practice') {
+      const fallback = combo[index] === '67' && sign === alternative[alt]
+      if (fallback && alt + 1 < alternative.length) {
+        setAlt(alt + 1)
+        chime(alt + 1)
+      } else if (sign === combo[index] || fallback) {
+        setAlt(0)
+        setIndex(index + 1)
+      }
+    } else if (inRoom) duel.current?.play(sign)
   }
   useEffect(() => {
     if (!import.meta.env.DEV || !sim) return
@@ -111,6 +120,7 @@ function App() {
   }, [])
   function fail(message: string) {
     setProblem(message)
+    calibrate(false)
     setCamera('failed')
     setFrame(undefined)
   }
@@ -153,6 +163,7 @@ function App() {
     calibrate(sim)
     setCamera(sim ? 'ready' : 'off')
     setLesson('palm')
+    setAlt(0)
     setRound(0)
     setIndex(0)
     history.replaceState(null, '', '/')
@@ -175,6 +186,16 @@ function App() {
     sound(mute)
     if (mute) chime()
   }
+  const expected =
+    mode === 'practice'
+      ? combo[index]
+      : match?.phase === 'battle'
+        ? match.sequence[match.players[seat]!.progress]
+        : undefined
+  const hint =
+    expected && frame?.candidate && expected !== frame.candidate && expected !== '67'
+      ? 'Try ' + labels[expected].toLowerCase() + ' next'
+      : frame?.hint
   const onlineBattle = inRoom && match && !['lobby', 'results', 'left'].includes(match.phase)
   const showCamera =
     mode !== 'home' &&
@@ -204,6 +225,15 @@ function App() {
           </button>
         )}
         <div className="tools">
+          {inRoom && !ended && !sim && !showCamera && camera === 'ready' && (
+            <span
+              className="camActive"
+              title="Local camera active"
+              aria-label="Local camera active"
+            >
+              <Camera />
+            </span>
+          )}
           {inRoom && !ended && (
             <span className="status">
               <Wifi />
@@ -235,7 +265,10 @@ function App() {
             sound(!mute)
           }}
           help={() => setModal('help')}
-          demo={() => setModal('help')}
+          demo={() => {
+            sound(!mute)
+            setModal('demo')
+          }}
         />
       )}
       <div className={setup ? 'setupGrid' : mode === 'practice' ? 'drillGrid' : 'liveGrid'}>
@@ -276,13 +309,11 @@ function App() {
               {camera === 'failed' ? 'Try again' : 'Enable camera'}
             </button>
           )}
-          {camera === 'ready' && !sim && (
-            <p className="feedback">{frame?.hint ?? 'Show one open palm'}</p>
-          )}
+          {camera === 'ready' && !sim && <p className="feedback">{hint ?? 'Show one open palm'}</p>}
           {setup && (
             <small className="privacy">
               <ShieldCheck />
-              Only signs leave your device. No audio or video.
+              Video stays on your device. No microphone needed.
             </small>
           )}
         </section>
@@ -346,7 +377,9 @@ function App() {
             </button>
           </form>
         )}
-        {mode === 'practice' && <Practice combo={combo} index={index} round={round + 1} />}
+        {mode === 'practice' && (
+          <Practice combo={combo} index={index} round={round + 1} alt={alt} />
+        )}
         {inRoom &&
           (ended ? (
             <section className="center">
@@ -393,7 +426,9 @@ function App() {
           <button className="icon close" aria-label="Close" onClick={close}>
             <X />
           </button>
-          {modal === 'help' ? (
+          {modal === 'demo' ? (
+            <Demo />
+          ) : modal === 'help' ? (
             <Tutorial />
           ) : (
             <>

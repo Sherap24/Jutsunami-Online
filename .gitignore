@@ -2,3 +2,5 @@ public/vision/
 test-results/
 playwright-report/
 .env*
+public/licenses/*.txt
+!public/licenses/mediapipe.txt

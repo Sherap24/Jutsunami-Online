@@ -4,7 +4,7 @@ import type { Sign } from '../../shared'
 export type Point = { x: number; y: number; z: number }
 export type Hand = readonly Point[]
 export type Pose = Exclude<Sign, '67'>
-export type Evidence = { x: number; y: number; pose: Pose | null }
+export type Evidence = { scale: number; x: number; y: number; pose: Pose | null }
 
 const ramp = (value: number, low: number, high: number) =>
   Math.min(1, Math.max(0, (value - low) / (high - low)))
@@ -61,6 +61,7 @@ export function evaluate(hand: Hand, aspect: number): Evidence | null {
   scores.sort((a, b) => b[1] - a[1])
   const [best, score] = scores[0]
   return {
+    scale: palm,
     pose: score >= 0.72 && score - scores[1][1] >= 0.08 ? best : null,
     x: (hand[0].x + hand[9].x) / 2,
     y: (hand[0].y + hand[9].y) / 2,

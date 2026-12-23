@@ -22,6 +22,9 @@ export class TemporalGate {
   private peak?: Peak
   private stage: Stage = 'start'
   private side = 0
+  // The first stable palm calibrates motion for this session. Clamp the
+  // threshold so distant hands cannot turn small tracking jitter into swaps.
+  private span?: number
 
   update(hands: Hand[], at: number, aspect = 1): Frame {
     const frame: Frame = {
@@ -68,6 +71,7 @@ export class TemporalGate {
     frame.progress = Math.min(1, this.hold.count / 3, (at - this.hold.since) / 200)
     if (frame.progress === 1) {
       this.activate(frame, a.pose, at)
+      if (frame.activated === 'palm') this.span ??= Math.max(0.08, Math.min(0.13, 1.15 * a.scale))
       if (frame.activated) this.hold = undefined
     }
     return frame
@@ -89,7 +93,8 @@ export class TemporalGate {
       this.resetMotion()
     frame.candidate = '67'
     const difference = right.y - left.y
-    const side = Math.abs(difference) < 0.1 ? 0 : Math.sign(difference)
+    const span = this.span ?? 0.1
+    const side = Math.abs(difference) < span ? 0 : Math.sign(difference)
     // Require two consecutive samples for each high/low arrangement.
     if (side && this.side === side) {
       if (!this.peak) {
@@ -98,8 +103,8 @@ export class TemporalGate {
       } else if (
         side !== this.peak.side &&
         at - this.peak.at >= 120 &&
-        (right.y - this.peak.right.y) * side >= 0.085 &&
-        (this.peak.left.y - left.y) * side >= 0.085
+        (right.y - this.peak.right.y) * side >= span * 0.85 &&
+        (this.peak.left.y - left.y) * side >= span * 0.85
       ) {
         // Both hands must travel in opposite directions on each swap.
         if (this.stage === 'return') {

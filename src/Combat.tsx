@@ -1,9 +1,11 @@
 import { useEffect, useState, useRef, type CSSProperties } from 'react'
 import type { Match, Seat, Fighter, Sign } from '../shared'
+import { Streaks } from './Streaks'
 import { impact, chime, fanfare } from './audio'
 import { Check, Copy, Download, RotateCcw, UserPlus, Crown } from 'lucide-react'
 import { invite } from './client'
-import { Sequence, tips } from './signs'
+import { alternative } from '../shared'
+import { Sequence, tips, labels } from './signs'
 
 const faces = ['/ember.webp', '/frost.webp']
 const seats = [0, 1] as const
@@ -226,26 +228,28 @@ export function Arena({ match: m, seat, offset }: { match: Match; seat: Seat; of
         </div>
         <Sequence combo={m.sequence} index={index} />
         <div className="hint">
-          {attack ? (
-            m.winner === seat ? (
-              'Direct hit!'
-            ) : (
-              'Ouch!'
-            )
-          ) : next === '67' ? (
-            <>
-              Swap palm heights twice <b>or</b>{' '}
-              {['Peace → Fist → Peace', 'Fist → Peace', 'Peace'][me.alt ?? 0]}
-            </>
-          ) : (
-            tips[next]
-          )}
+          {attack
+            ? m.winner === seat
+              ? 'Direct hit!'
+              : 'Ouch!'
+            : next === '67'
+              ? swapHint(me.alt ?? 0)
+              : tips[next]}
         </div>
       </div>
     </section>
   )
 }
 
+function swapHint(alt: number) {
+  return (
+    'Swap palm heights twice or ' +
+    alternative
+      .slice(alt)
+      .map((s) => labels[s])
+      .join(' → ')
+  )
+}
 function seconds(n: number | null) {
   return n === null ? '—' : (n / 1000).toFixed(2) + ' s'
 }
@@ -296,6 +300,7 @@ export function Results({
   useEffect(() => fanfare(win === seat), [win, seat])
   return (
     <section className="results center">
+      {win === seat && <Streaks />}
       <div className="eyebrow">
         <Crown /> {m.round} rounds • {p.hp} HP left
       </div>
@@ -306,7 +311,8 @@ export function Results({
       <div className="stats">
         {seats.map((i) => (
           <div key={i}>
-            <b>{i === seat ? 'You' : 'Rival'}</b> {m.players[i]!.hits} hits • Best{' '}
+            <b>{i === seat ? 'You' : 'Rival'}</b> {m.players[i]!.hits}{' '}
+            {m.players[i]!.hits === 1 ? 'hit' : 'hits'} • Fastest combo{' '}
             {seconds(m.players[i]!.fastest)}
           </div>
         ))}
@@ -334,7 +340,17 @@ export function Results({
   )
 }
 
-export function Practice({ combo, index, round }: { combo: Sign[]; index: number; round: number }) {
+export function Practice({
+  combo,
+  index,
+  round,
+  alt,
+}: {
+  combo: Sign[]
+  index: number
+  round: number
+  alt: number
+}) {
   const done = index === combo.length
   useEffect(() => {
     if (index) chime(index)
@@ -344,7 +360,9 @@ export function Practice({ combo, index, round }: { combo: Sign[]; index: number
       <div className="eyebrow">Solo practice • Combo {round}</div>
       <h2>{done ? 'Nailed it!' : 'Match the signs'}</h2>
       <Sequence combo={combo} index={index} />
-      <p>{done ? 'Next combo incoming…' : tips[combo[index]]}</p>
+      <p>
+        {done ? 'Next combo incoming…' : combo[index] === '67' ? swapHint(alt) : tips[combo[index]]}
+      </p>
       {done && (
         <Attack
           name={combo.includes('67') ? 'Six Seven' : 'Aura Overload'}

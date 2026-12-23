@@ -807,9 +807,9 @@ dialog .cta {
   z-index: 3;
 }
 .fx strong {
-  top: 30%;
+  top: 16%;
   width: 100%;
-  font-size: clamp(46px, 8vw, 150px);
+  font-size: clamp(36px, 6.5vw, 126px);
   animation: callout 2.45s both;
   left: 0;
 }
@@ -839,9 +839,32 @@ dialog .cta {
 }
 .seven {
   color: var(--ice);
-  animation-delay: 0.13s;
   top: 21%;
   filter: drop-shadow(6px 8px #4859e3);
+}
+.fx:not(.reverse) .six,
+.fx.reverse .seven {
+  animation-delay: 0.13s;
+}
+.fx.ko::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-conic-gradient(#0b0814cc 0deg 1deg, transparent 1deg 5deg);
+  mask-image: radial-gradient(ellipse, transparent 28%, black 75%);
+  animation: finish 0.9s 0.83s both;
+}
+@keyframes finish {
+  0% {
+    opacity: 0;
+  }
+  18%,
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
 }
 .orb,
 .smash,
@@ -973,13 +996,8 @@ dialog .cta {
     opacity: 0;
   }
   8%,
-  28%,
   84% {
     opacity: 1;
-  }
-  38%,
-  54% {
-    opacity: 0.18;
   }
 }
 @keyframes knockout {
@@ -1092,4 +1110,74 @@ dialog .cta {
 .reduced .hit {
   top: 62%;
   font-size: clamp(36px, 5vw, 80px);
+}
+.results .streaks {
+  inset: 0;
+  z-index: -1;
+}
+.results .streaks i {
+  animation: confetti 4s linear infinite;
+}
+.results .streaks i:nth-child(2n) {
+  background: var(--ice);
+}
+@keyframes confetti {
+  0% {
+    translate: 0 -60vh;
+    rotate: 0deg;
+    opacity: 0;
+  }
+  40%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    translate: 16vw 60vh;
+    rotate: 530deg;
+    opacity: 0;
+  }
+}
+.reel .fx strong {
+  font-size: clamp(26px, 7vw, 45px);
+}
+.reel .hit {
+  font-size: 34px;
+  top: 60%;
+}
+.reel :is(.six, .seven) {
+  font-size: 77px;
+}
+.reel :is(.orb, .shock) {
+  width: 70px;
+}
+.reel .smash i {
+  width: 18px;
+  height: 7px;
+}
+.reel img {
+  width: 46%;
+}
+.camActive {
+  display: inline-flex;
+  color: var(--ice);
+}
+.camActive svg {
+  width: 20px;
+}
+.brackets {
+  clip-path: none;
+  mask:
+    linear-gradient(to right, #000 9%, transparent 9% 91%, #000 91%) intersect,
+    linear-gradient(#000 12%, transparent 12% 88%, #000 88%);
+}
+@media (max-width: 800px) {
+  .fighter img {
+    mask-image: linear-gradient(black 80%, transparent);
+  }
+  .track {
+    font-size: 12px;
+  }
+  .camActive svg {
+    width: 15px;
+  }
 }

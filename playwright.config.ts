@@ -5,7 +5,7 @@ const baseURL = 'http://127.0.0.1:4173'
 
 export default defineConfig({
   testDir: 'e2e',
-  timeout: 60_000,
+  timeout: 90_000,
   expect: { timeout: 8_000 },
   use: {
     baseURL,
@@ -16,10 +16,18 @@ export default defineConfig({
       args: ['--use-fake-device-for-media-stream', '--enable-unsafe-swiftshader'],
     },
   },
-  webServer: {
-    command: 'npm run dev',
-    env: { HOST: '127.0.0.1', PORT: '4173', START_HP: '100' },
-    url: baseURL + '/health',
-    timeout: 120_000,
-  },
+  workers: 1,
+  webServer: [
+    {
+      command: 'npm run dev',
+      env: { HOST: '127.0.0.1', PORT: '4173', START_HP: '100' },
+      url: baseURL + '/health',
+      timeout: 120_000,
+    },
+    {
+      command: 'npm start',
+      env: { HOST: '127.0.0.1', PORT: '4174', START_HP: '100' },
+      url: 'http://127.0.0.1:4174/health',
+    },
+  ],
 })

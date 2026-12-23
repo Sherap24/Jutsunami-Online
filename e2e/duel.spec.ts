@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { hand } from '../tests/hand'
 import type { Match } from '../shared'
 
 const mobile = { width: 390, height: 844 }
@@ -16,7 +17,7 @@ test('camera permission denial, retry and local MediaPipe startup on fake video'
   context,
 }) => {
   await context.grantPermissions([])
-  await page.goto('/')
+  await page.goto('http://127.0.0.1:4174/?sim=1')
   await capture(page, 'home')
   await button(page, /play a friend/i).click()
   await capture(page, 'setup')
@@ -32,6 +33,14 @@ test('camera permission denial, retry and local MediaPipe startup on fake video'
       ((v as HTMLVideoElement).srcObject as MediaStream).getTracks().map((t) => t.kind),
     )
   expect(tracks).toEqual(['video'])
+  await page.getByLabel('Player name').fill('Player')
+  await page.keyboard.press('1')
+  await expect(button(page, /create room/i)).toBeDisabled()
+  const stream = await page
+    .locator('video')
+    .evaluateHandle((v) => (v as HTMLVideoElement).srcObject as MediaStream)
+  await button(page, /back/i).click()
+  expect(await stream.evaluate((s) => s.active)).toBe(false)
 })
 
 test('two independent players resume, trade hits, agree on a KO and rematch', async ({
@@ -92,6 +101,7 @@ test('two independent players resume, trade hits, agree on a KO and rematch', as
     await phase('attack')
   }
   await hit(host, 3)
+  await attackFrame(host, 'aura', 777)
   await health(100, 66)
   await phase('battle')
   await guest.reload()
@@ -103,6 +113,7 @@ test('two independent players resume, trade hits, agree on a KO and rematch', as
   await health(66, 66)
   await phase('battle')
   await hit(host, 2)
+  await attackFrame(host, 'six-seven', 560)
   await health(66, 16)
   await phase('battle')
   await hit(host, 4)
@@ -111,6 +122,11 @@ test('two independent players resume, trade hits, agree on a KO and rematch', as
   await both((page) => expect(page.getByTestId('winner')).toContainText(/Zora/i))
   await capture(host, 'results')
   await capture(guest, 'results-mobile')
+  const download = host.waitForEvent('download')
+  await button(host, /save card/i).click()
+  const card = await download
+  expect(card.suggestedFilename()).toBe('jutsunami.png')
+  await card.saveAs(test.info().outputPath('card.png'))
   await button(host, /rematch/i).click()
   await phase('results')
   await button(guest, /rematch/i).click()
@@ -119,4 +135,142 @@ test('two independent players resume, trade hits, agree on a KO and rematch', as
   await health(100, 100)
   expect(errors).toEqual([])
   await guest.close()
+})
+
+test('synthetic palm landmarks unlock setup and invalid room releases camera', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['camera'])
+  await syntheticHands(page)
+  const sent: string[] = []
+  page.on('websocket', (socket) => {
+    if (socket.url().endsWith('/ws')) socket.on('framesent', (e) => sent.push(String(e.payload)))
+  })
+  await page.goto('/?room=NOTAROOM')
+  await page.getByLabel('Player name').fill('Tester')
+  await button(page, /enable camera/i).click()
+  await expect(button(page, /join room/i)).toBeEnabled()
+  const stream = await page
+    .locator('video')
+    .evaluateHandle((v) => (v as HTMLVideoElement).srcObject as MediaStream)
+  await button(page, /join room/i).click()
+  await expect(page.getByRole('alert')).toContainText('expired')
+  await expect.poll(() => stream.evaluate((s) => s.active)).toBe(false)
+  expect(sent.map((s) => JSON.parse(s)).filter((m) => m.type !== 'ping')).toEqual([
+    { type: 'join', room: 'NOTAROOM', name: 'Tester' },
+  ])
+})
+test('practice, accessibility controls, and one-handed Six Seven', async ({ page }) => {
+  await page.goto('/?sim=1')
+  await button(page, /watch demo/i).click()
+  await expect(page.locator('dialog .fx')).toBeVisible()
+  await button(page, /done/i).click()
+  await button(page, /mute sound/i).click()
+  await button(page, /settings/i).click()
+  await page.getByLabel('Reduce motion').check()
+  await expect(page.getByLabel('Screen shake')).toBeDisabled()
+  await button(page, /done/i).click()
+  await page.reload()
+  await expect(button(page, /enable sound/i)).toBeVisible()
+  await expect(page.locator('.app')).toHaveClass(/reduced/)
+  await button(page, /practice/i).click()
+  await button(page, /start practice/i).click()
+  await capture(page, 'practice')
+  for (const combo of ['123', '312', '1323']) {
+    for (const key of combo) await page.keyboard.press(key)
+    await expect(page.getByText('Nailed it!')).toBeVisible()
+    await expect(page.getByText('Nailed it!')).toBeHidden()
+  }
+})
+
+async function syntheticHands(page: Page) {
+  // Only the detector module is replaced. Run the real worker, gate and setup.
+  await page.route('**/*mediapipe_tasks-vision.js*', (route) =>
+    route.fulfill({
+      contentType: 'application/javascript',
+      body: `let landmarks=[${JSON.stringify(hand())}];
+          const poses=new BroadcastChannel('fixtures')
+          poses.onmessage=e=>{landmarks=e.data}
+          export const FilesetResolver={forVisionTasks:()=>({})};
+          export const HandLandmarker={createFromOptions:()=>({
+            detectForVideo:()=>({landmarks})
+          })}`,
+    }),
+  )
+}
+
+// Freeze only the visual effect for deterministic screenshots. The authority
+// and all gameplay clocks run uninterrupted on the real server.
+async function attackFrame(page: Page, name: string, time: number) {
+  await page.locator('.fx').evaluate((element, ms) => {
+    const animations = element.getAnimations({ subtree: true })
+    if (!animations.length) throw Error('Missing attack animation')
+    for (const animation of animations) {
+      animation.pause()
+      animation.currentTime = ms
+    }
+  }, time)
+  await capture(page, name)
+}
+
+test('synthetic landmarks drive both workers through a full duel, including the two-hand KO', async ({
+  page,
+  browser,
+}) => {
+  const rival = await browser.newPage()
+  const frames: string[] = []
+  page.on('websocket', (socket) => {
+    if (socket.url().endsWith('/ws')) socket.on('framesent', (e) => frames.push(String(e.payload)))
+  })
+  async function pose(target: Page, ...hands: ReturnType<typeof hand>[]) {
+    await target.evaluate((data) => {
+      const channel = new BroadcastChannel('fixtures')
+      channel.postMessage(data)
+      channel.close()
+    }, hands)
+  }
+  for (const player of [page, rival]) {
+    await player.context().grantPermissions(['camera'])
+    await syntheticHands(player)
+    await player.goto(player === page ? '/' : await page.getByLabel('Invite link').inputValue())
+    if (player === page) await button(page, /play a friend/i).click()
+    await player.getByLabel('Player name').fill(player === page ? 'Fox' : 'Tiger')
+    await button(player, /enable camera/i).click()
+    await expect(player.getByText(/calibrated!/i)).toBeVisible()
+    await pose(player)
+    await button(player, /create room|join room/i).click()
+    await button(player, /ready up/i).click()
+  }
+  for (const round of [1, 2, 3]) {
+    await expect(page.locator('[data-phase=battle]')).toBeVisible()
+    const signs = await page
+      .locator('.sequence [data-sign]')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('data-sign')))
+    for (const sign of signs) {
+      await expect(page.getByTestId('prompt')).toHaveAttribute('data-sign', sign!)
+      if (sign === '67') {
+        const swap = (dy: number) => pose(page, hand(4, 0.26, 0.5 + dy), hand(4, 0.74, 0.5 - dy))
+        await swap(0.14)
+        await expect(page.getByText('Swap heights', { exact: true })).toBeVisible()
+        await swap(-0.14)
+        await expect(page.getByText('Swap back!')).toBeVisible()
+        await swap(0.14)
+      } else await pose(page, hand(sign === 'palm' ? 4 : sign === 'peace' ? 2 : 0))
+    }
+    await expect(page.locator('[data-phase=attack]')).toBeVisible()
+    await pose(page)
+  }
+  for (const player of [page, rival])
+    await expect(player.getByTestId('winner')).toContainText('Fox')
+  const sent = frames.map((f) => JSON.parse(f)).filter((e) => e.type === 'sign')
+  expect(sent.at(-1).sign).toBe('67')
+  for (const event of sent)
+    expect(Object.keys(event).sort()).toEqual(['index', 'sign', 'turn', 'type'])
+  await button(rival, /leave room/i).click()
+  await expect(page.getByRole('alert')).toContainText('left')
+  await expect
+    .poll(() => page.locator('video').evaluate((v) => (v as HTMLVideoElement).srcObject))
+    .toBeNull()
+  await rival.close()
 })

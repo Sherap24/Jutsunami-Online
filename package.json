@@ -14,7 +14,8 @@
     "build": "npm run typecheck && vite build",
     "e2e": "playwright test",
     "predev": "node setup.mjs",
-    "prebuild": "node setup.mjs"
+    "prebuild": "node setup.mjs",
+    "pree2e": "npm run build"
   },
   "dependencies": {
     "@fontsource/anton": "^5.3.1",
