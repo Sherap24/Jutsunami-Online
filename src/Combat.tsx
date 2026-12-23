@@ -1,0 +1,358 @@
+import { useEffect, useState, useRef, type CSSProperties } from 'react'
+import type { Match, Seat, Fighter, Sign } from '../shared'
+import { impact, chime, fanfare } from './audio'
+import { Check, Copy, Download, RotateCcw, UserPlus, Crown } from 'lucide-react'
+import { invite } from './client'
+import { Sequence, tips } from './signs'
+
+const faces = ['/ember.webp', '/frost.webp']
+const seats = [0, 1] as const
+type Props = { match: Match; seat: Seat }
+
+function Invite({ room }: { room: string }) {
+  const input = useRef<HTMLInputElement>(null)
+  const [label, set] = useState('Copy link')
+  async function copy() {
+    input.current?.select()
+    try {
+      await navigator.clipboard.writeText(invite(room))
+      set('Copied!')
+    } catch {
+      set('Select & copy')
+    }
+    setTimeout(() => set('Copy link'), 2000)
+  }
+  return (
+    <div className="invite">
+      <input
+        readOnly
+        ref={input}
+        aria-label="Invite link"
+        onClick={(e) => e.currentTarget.select()}
+        value={invite(room)}
+      />
+      <button onClick={copy}>
+        {label === 'Copied!' ? <Check /> : <Copy />}
+        {label}
+      </button>
+    </div>
+  )
+}
+export function Lobby({ match, seat, ready }: Props & { ready: () => void }) {
+  const me = match.players[seat]!
+  return (
+    <section className="lobby center">
+      <div className="eyebrow">Private room • {match.room}</div>
+      <h2>Battle lobby</h2>
+      <div className="roster">
+        {seats.map((i) => {
+          const p = match.players[i]
+          return (
+            <div key={i} className={'slot p' + i + (!p ? ' empty' : '')}>
+              <img src={faces[i]} alt="" />
+              <div>
+                <h3>{p?.name ?? 'Waiting…'}</h3>
+                <small>
+                  {i === seat ? 'You • ' : ''}
+                  {!p
+                    ? 'Invite a friend'
+                    : !p.online
+                      ? 'Reconnecting…'
+                      : p.ready
+                        ? '✓ Ready'
+                        : 'Not ready'}
+                </small>
+              </div>
+            </div>
+          )
+        })}
+        <b className="vs">VS</b>
+      </div>
+      <Invite room={match.room} />
+      <button onClick={ready} className={'cta' + (me.ready ? ' alt' : '')}>
+        {me.ready ? 'Cancel ready' : 'Ready up'} <Check />
+      </button>
+    </section>
+  )
+}
+
+function Health({
+  player: p,
+  i,
+  me,
+  max,
+  count,
+}: {
+  player: Fighter
+  i: Seat
+  me: boolean
+  max: number
+  count: number
+}) {
+  return (
+    <div className={'hp p' + i}>
+      <div>
+        <b>
+          {p.name}
+          {me && ' • YOU'}
+        </b>
+        <span data-testid={'hp-' + i}>{p.hp} HP</span>
+      </div>
+      <div className="meter">
+        <div style={{ width: (100 * p.hp) / max + '%' }} />
+      </div>
+      <div className="progress">
+        {Array.from({ length: count }, (_, j) => (
+          <i key={j} className={p.progress > j ? 'lit' : ''} />
+        ))}
+      </div>
+    </div>
+  )
+}
+export function Attack({
+  name,
+  damage,
+  ko,
+  reverse,
+}: {
+  name: Match['attack']
+  damage: number
+  ko: boolean
+  reverse: boolean
+}) {
+  const numbers = name === 'Six Seven'
+  useEffect(() => impact(numbers), [numbers])
+  return (
+    <div className={'fx ' + (reverse ? 'reverse' : '') + (ko ? ' ko' : '')} aria-label={name}>
+      <div className="trail" />
+      {numbers ? (
+        <>
+          <span className="six">6</span>
+          <span className="seven">7</span>
+        </>
+      ) : (
+        <div className="orb" />
+      )}
+      <div className="smash">
+        <div className="shock" />
+        {Array.from({ length: 38 }, (_, i) => (
+          <i
+            key={i}
+            style={
+              {
+                '--a': i * 137 + 'deg',
+                '--d': 9 + (i % 9) * 2 + 'vmin',
+                '--speed': 0.35 + (i % 7) * 0.08 + 's',
+              } as CSSProperties
+            }
+          />
+        ))}
+      </div>
+      <div className="hit">
+        <b>−{damage}</b>
+      </div>
+      <strong>{ko ? 'K.O.!' : name + '!'}</strong>
+    </div>
+  )
+}
+
+function Clock({ until, offset, paused }: { until: number; offset: number; paused: boolean }) {
+  const [now, set] = useState(Date.now)
+  useEffect(() => {
+    const t = setInterval(() => set(Date.now()), 80)
+    return () => clearInterval(t)
+  }, [])
+  const n = Math.max(1, Math.ceil((until - now - offset) / 1000))
+  useEffect(() => {
+    if (!paused) chime(4 - n)
+  }, [n, paused])
+  return (
+    <div className={'clock' + (paused ? ' waiting' : '')} key={n}>
+      {paused ? 'Waiting for reconnect • ' + n + 's' : n}
+    </div>
+  )
+}
+export function Arena({ match: m, seat, offset }: { match: Match; seat: Seat; offset: number }) {
+  const me = m.players[seat]!,
+    attack = m.phase === 'attack',
+    index = me.progress
+  const next = m.sequence[index]
+  useEffect(() => {
+    if (index > 0) chime(index)
+  }, [index])
+  return (
+    <section className={'arena ' + (attack ? 'striking' : '')}>
+      <div className="hud">
+        {seats.map((i) => (
+          <Health
+            key={i}
+            player={m.players[i]!}
+            i={i}
+            max={m.maxHp}
+            count={m.sequence.length}
+            me={seat === i}
+          />
+        ))}
+        <b className="round">Round {m.round}</b>
+      </div>
+      <div className="stage">
+        {seats.map((i) => (
+          <div
+            key={i}
+            className={'fighter p' + i + (attack ? (m.winner === i ? ' casting' : ' hitstop') : '')}
+          >
+            <img src={faces[i]} alt="" />
+          </div>
+        ))}
+        {attack ? (
+          <Attack
+            key={m.turn}
+            name={m.attack}
+            damage={m.damage}
+            ko={m.players.some((p) => p?.hp === 0)}
+            reverse={m.winner === 1}
+          />
+        ) : m.phase === 'battle' ? (
+          <div className="go" key={m.turn}>
+            Fight!
+          </div>
+        ) : (
+          <Clock offset={offset} paused={m.phase === 'paused'} until={m.until} />
+        )}
+      </div>
+      <div className="prompts">
+        <div className="eyebrow">
+          {m.attack} • {index}/{m.sequence.length}
+        </div>
+        <Sequence combo={m.sequence} index={index} />
+        <div className="hint">
+          {attack ? (
+            m.winner === seat ? (
+              'Direct hit!'
+            ) : (
+              'Ouch!'
+            )
+          ) : next === '67' ? (
+            <>
+              Swap palm heights twice <b>or</b>{' '}
+              {['Peace → Fist → Peace', 'Fist → Peace', 'Peace'][me.alt ?? 0]}
+            </>
+          ) : (
+            tips[next]
+          )}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function seconds(n: number | null) {
+  return n === null ? '—' : (n / 1000).toFixed(2) + ' s'
+}
+async function saveCard(m: Match) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 1200
+  canvas.height = 630
+  const c = canvas.getContext('2d')!,
+    win = m.winner!,
+    p = m.players[win]!
+  c.fillStyle = '#10101a'
+  c.fillRect(0, 0, 1200, 630)
+  c.fillStyle = win ? '#55efff' : '#ff5728'
+  c.beginPath()
+  c.arc(960, 380, 345, 0, 7)
+  c.fill()
+  const img = new Image()
+  img.src = faces[win]
+  await img.decode()
+  c.drawImage(img, 615, 45, 620, 620)
+  c.font = '62px Bangers'
+  c.fillText('Jutsunami Online', 60, 100)
+  c.fillStyle = '#fff6e8'
+  c.font = '124px Bangers'
+  c.fillText('Victory!', 60, 253)
+  c.font = '800 74px Barlow'
+  c.fillText(p.name, 60, 350, 520)
+  c.font = '700 36px Barlow'
+  c.fillText('vs ' + m.players[1 - win]!.name, 60, 414, 510)
+  c.fillText(m.round + ' rounds   /   ' + p.hits + ' hits', 60, 517)
+  c.fillText('Fastest combo   ' + seconds(p.fastest), 60, 571)
+  const a = document.createElement('a')
+  a.href = canvas.toDataURL()
+  a.download = 'jutsunami.png'
+  a.click()
+}
+
+export function Results({
+  match: m,
+  seat,
+  rematch,
+  again,
+}: Props & { rematch: () => void; again: () => void }) {
+  const win = m.winner!,
+    p = m.players[win]!,
+    me = m.players[seat]!,
+    other = m.players[1 - seat]!
+  useEffect(() => fanfare(win === seat), [win, seat])
+  return (
+    <section className="results center">
+      <div className="eyebrow">
+        <Crown /> {m.round} rounds • {p.hp} HP left
+      </div>
+      <h2>{win === seat ? 'Victory!' : 'Defeat!'}</h2>
+      <img src={faces[win]} alt="" />
+      <h3 data-testid="winner">{p.name} wins!</h3>
+      <p>{win === seat ? 'Those hands are a public menace.' : 'Your training arc starts now.'}</p>
+      <div className="stats">
+        {seats.map((i) => (
+          <div key={i}>
+            <b>{i === seat ? 'You' : 'Rival'}</b> {m.players[i]!.hits} hits • Best{' '}
+            {seconds(m.players[i]!.fastest)}
+          </div>
+        ))}
+      </div>
+      <button className="cta" onClick={rematch}>
+        <RotateCcw />
+        {me.rematch ? 'Cancel rematch' : other.rematch ? 'Accept rematch' : 'Rematch'}
+      </button>
+      {!other.online ? (
+        <small>Waiting for opponent to reconnect</small>
+      ) : (
+        me.rematch && <small>Waiting for opponent</small>
+      )}
+      <div className="row">
+        <button className="link" onClick={() => saveCard(m)}>
+          <Download />
+          Save card
+        </button>
+        <button className="link" onClick={again}>
+          <UserPlus />
+          Invite another friend
+        </button>
+      </div>
+    </section>
+  )
+}
+
+export function Practice({ combo, index, round }: { combo: Sign[]; index: number; round: number }) {
+  const done = index === combo.length
+  useEffect(() => {
+    if (index) chime(index)
+  }, [index])
+  return (
+    <section className="practice center">
+      <div className="eyebrow">Solo practice • Combo {round}</div>
+      <h2>{done ? 'Nailed it!' : 'Match the signs'}</h2>
+      <Sequence combo={combo} index={index} />
+      <p>{done ? 'Next combo incoming…' : tips[combo[index]]}</p>
+      {done && (
+        <Attack
+          name={combo.includes('67') ? 'Six Seven' : 'Aura Overload'}
+          damage={combo.includes('67') ? 50 : 34}
+          ko={false}
+          reverse={false}
+        />
+      )}
+    </section>
+  )
+}

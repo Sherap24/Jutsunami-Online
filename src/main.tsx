@@ -1,0 +1,438 @@
+import '@fontsource/bangers/latin-400.css'
+import '@fontsource/barlow/latin-500.css'
+import '@fontsource/barlow/latin-700.css'
+import '@fontsource/barlow/latin-800.css'
+import '@fontsource/barlow-condensed/latin-700.css'
+import '@fontsource/anton/latin-400.css'
+import { useEffect, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  ArrowLeft,
+  Camera,
+  CheckCircle2,
+  Settings2,
+  Volume2,
+  VolumeX,
+  X,
+  Wifi,
+  ShieldCheck,
+  CircleHelp,
+} from 'lucide-react'
+import { type Sign, signs } from '../shared'
+import { Home, Tutorial } from './Home'
+import { Arena, Practice, Lobby, Results } from './Combat'
+import { Duel, initial, tokenFor } from './client'
+import { Hand, labels, tips } from './signs'
+import { chime, sound } from './audio'
+import { startCamera, type Frame } from './vision'
+import './style.css'
+import './battle.css'
+
+const params = new URLSearchParams(location.search)
+const invitation = params.get('room')?.trim().toUpperCase() || ''
+if (import.meta.env.DEV && params.has('sim')) sessionStorage.setItem('sim', params.get('sim')!)
+const sim = import.meta.env.DEV && sessionStorage.getItem('sim') === '1'
+const drills: Sign[][] = [
+  ['palm', 'fist', 'peace'],
+  ['peace', 'palm', 'fist'],
+  ['palm', '67'],
+  ['fist', 'peace', 'palm', 'fist'],
+  ['peace', '67'],
+]
+type Mode = 'home' | 'setup' | 'online' | 'practice'
+const media = matchMedia('(prefers-reduced-motion: reduce)')
+
+function App() {
+  const [mode, setMode] = useState<Mode>(invitation ? 'setup' : 'home')
+  const [room, setRoom] = useState(invitation)
+  const [name, setName] = useState(sessionStorage.getItem('player') ?? '')
+  const [connection, setConnection] = useState(initial)
+  const { match, seat, status, rtt, error, offset } = connection
+  const [solo, setSolo] = useState(false)
+  const [modal, setModal] = useState<'help' | 'settings' | null>(null)
+  const [mute, setMute] = useState(localStorage.getItem('mute') === 'true')
+  const [reduced, setReduced] = useState(localStorage.getItem('motion') === 'true' || media.matches)
+  const [shake, setShake] = useState(localStorage.getItem('shake') !== 'false')
+  const [camera, setCamera] = useState<'off' | 'loading' | 'ready' | 'failed'>(
+    sim ? 'ready' : 'off',
+  )
+  const [problem, setProblem] = useState('')
+  const [frame, setFrame] = useState<Frame>()
+  const [calibrated, calibrate] = useState(sim)
+  const [lesson, setLesson] = useState<Sign>('palm')
+  const [learned, setLearned] = useState<Sign[]>([])
+  const [round, setRound] = useState(0)
+  const [index, setIndex] = useState(0)
+  const combo = drills[round % drills.length]
+  const video = useRef<HTMLVideoElement>(null)
+  const session = useRef<AbortController | null>(null)
+  const duel = useRef<Duel | null>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const activate = useRef((_: Sign) => {})
+  const resume = Boolean(room && tokenFor(room))
+  const inRoom = mode === 'online'
+  const setup = mode === 'setup'
+  const ended = error || match?.phase === 'left'
+  useEffect(() => {
+    if (ended) session.current?.abort()
+  }, [ended])
+  const close = () => setModal(null)
+  useEffect(() => {
+    if (modal) dialog.current?.showModal()
+    else dialog.current?.close()
+  }, [modal])
+  useEffect(() => {
+    if (mode !== 'practice' || index !== combo.length) return
+    const timer = setTimeout(() => {
+      setIndex(0)
+      setRound((n) => n + 1)
+    }, 2400)
+    return () => clearTimeout(timer)
+  }, [mode, index, combo])
+  activate.current = (sign) => {
+    if (modal || ended) return
+    if (setup) {
+      if (sign === 'palm') calibrate(true)
+      if (!learned.includes(sign)) {
+        chime()
+        setLearned([...learned, sign])
+      }
+    } else if (mode === 'practice' && sign === combo[index]) setIndex(index + 1)
+    else if (inRoom) duel.current?.play(sign)
+  }
+  useEffect(() => {
+    if (!import.meta.env.DEV || !sim) return
+    function press(e: KeyboardEvent) {
+      const sign = signs[Number(e.key) - 1]
+      if (sign && !e.repeat && !(e.target instanceof HTMLInputElement)) activate.current(sign)
+    }
+    window.addEventListener('keydown', press)
+    return () => window.removeEventListener('keydown', press)
+  }, [])
+  function fail(message: string) {
+    setProblem(message)
+    setCamera('failed')
+    setFrame(undefined)
+  }
+  async function enable() {
+    session.current?.abort()
+    const controller = (session.current = new AbortController())
+    setCamera('loading')
+    try {
+      await startCamera(
+        video.current!,
+        (f) => {
+          if (f.error) return fail(f.error)
+          setFrame(f)
+          if (f.activated) activate.current(f.activated)
+        },
+        controller.signal,
+      )
+      if (!controller.signal.aborted) setCamera('ready')
+    } catch (e) {
+      if (controller.signal.aborted) return
+      const reason = e as Error
+      fail(
+        reason.name === 'NotAllowedError'
+          ? 'Camera blocked. Allow camera access in site settings, then try again.'
+          : reason.name === 'NotFoundError'
+            ? 'No camera found. Connect a webcam, then try again.'
+            : reason.message,
+      )
+    }
+  }
+  function home() {
+    duel.current?.stop()
+    duel.current = null
+    session.current?.abort()
+    setMode('home')
+    setRoom('')
+    setFrame(undefined)
+    setConnection(initial)
+    setLearned([])
+    calibrate(sim)
+    setCamera(sim ? 'ready' : 'off')
+    setLesson('palm')
+    setRound(0)
+    setIndex(0)
+    history.replaceState(null, '', '/')
+  }
+  function enter(code: string) {
+    sound(!mute)
+    if (solo) {
+      setMode('practice')
+      return
+    }
+    sessionStorage.setItem('player', name.trim())
+    duel.current?.stop()
+    setConnection(initial)
+    duel.current = new Duel(name.trim(), code, setConnection)
+    setMode('online')
+  }
+  function toggle() {
+    localStorage.setItem('mute', String(!mute))
+    setMute(!mute)
+    sound(mute)
+    if (mute) chime()
+  }
+  const onlineBattle = inRoom && match && !['lobby', 'results', 'left'].includes(match.phase)
+  const showCamera =
+    mode !== 'home' &&
+    !ended &&
+    (setup || mode === 'practice' || onlineBattle || camera === 'failed')
+  return (
+    <div
+      className={
+        'app ' +
+        mode +
+        '-screen' +
+        (reduced ? ' reduced' : '') +
+        (shake && !reduced ? ' shake' : '')
+      }
+      data-phase={match?.phase}
+    >
+      <header>
+        {mode === 'home' ? (
+          <div className="brand">
+            <img src="/star.svg" alt="" />
+            Hand sign duels
+          </div>
+        ) : (
+          <button className="link back" onClick={home}>
+            <ArrowLeft />
+            {inRoom ? 'Leave room' : 'Back'}
+          </button>
+        )}
+        <div className="tools">
+          {inRoom && !ended && (
+            <span className="status">
+              <Wifi />
+              {status === 'Online' ? rtt + ' ms' : status}
+            </span>
+          )}
+          {mode !== 'home' && (
+            <button className="icon" aria-label="How to play" onClick={() => setModal('help')}>
+              <CircleHelp />
+            </button>
+          )}
+          <button
+            className="icon"
+            aria-label={mute ? 'Enable sound' : 'Mute sound'}
+            onClick={toggle}
+          >
+            {mute ? <VolumeX /> : <Volume2 />}
+          </button>
+          <button className="icon" aria-label="Settings" onClick={() => setModal('settings')}>
+            <Settings2 />
+          </button>
+        </div>
+      </header>
+      {mode === 'home' && (
+        <Home
+          start={(s) => {
+            setSolo(s)
+            setMode('setup')
+            sound(!mute)
+          }}
+          help={() => setModal('help')}
+          demo={() => setModal('help')}
+        />
+      )}
+      <div className={setup ? 'setupGrid' : mode === 'practice' ? 'drillGrid' : 'liveGrid'}>
+        <section
+          className={
+            'camera' + (showCamera ? '' : ' hidden') + (camera === 'failed' ? ' failed' : '')
+          }
+        >
+          <div className="feed">
+            <video ref={video} muted playsInline />
+            <div className="brackets" />
+            {camera === 'off' && (
+              <div className="camInfo">
+                <Camera />
+                <p>Frame your shoulders and hands</p>
+              </div>
+            )}
+            {camera === 'loading' && <div className="camInfo">Starting camera…</div>}
+            {sim && (
+              <div className="camInfo">
+                <Hand sign={match?.sequence[match.players[seat]?.progress ?? 0] ?? lesson} />
+                <small>Dev input • 1 2 3 4</small>
+              </div>
+            )}
+            {camera === 'ready' && !sim && (
+              <div className="track" data-testid="tracking">
+                <i />
+                {frame?.hands ?? 0} hands •{' '}
+                {frame?.candidate ? labels[frame.candidate] : 'Scanning'}
+              </div>
+            )}
+            {frame && <div className="scan" style={{ width: frame.progress * 100 + '%' }} />}
+          </div>
+          {camera === 'failed' && <p role="alert">{problem}</p>}
+          {(camera === 'off' || camera === 'failed') && (
+            <button className="cta" onClick={enable}>
+              <Camera />
+              {camera === 'failed' ? 'Try again' : 'Enable camera'}
+            </button>
+          )}
+          {camera === 'ready' && !sim && (
+            <p className="feedback">{frame?.hint ?? 'Show one open palm'}</p>
+          )}
+          {setup && (
+            <small className="privacy">
+              <ShieldCheck />
+              Only signs leave your device. No audio or video.
+            </small>
+          )}
+        </section>
+        {setup && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              enter(room)
+            }}
+          >
+            <div className="eyebrow">
+              {solo ? 'Practice mode' : room ? 'Room • ' + room : 'Private duel'}
+            </div>
+            <h2>Camera check</h2>
+            {!solo && !resume && (
+              <label>
+                Player name
+                <input
+                  aria-label="Player name"
+                  maxLength={16}
+                  required
+                  placeholder="Pick a nickname"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </label>
+            )}
+            <p>
+              {!calibrated
+                ? 'Hold up one open palm to calibrate. Use either hand.'
+                : resume
+                  ? 'Seat saved. Rejoin before the 45-second timeout.'
+                  : 'Calibrated! Try any sign or jump in.'}
+            </p>
+            <div className="lessons">
+              {signs.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  className={s === lesson ? 'chosen' : ''}
+                  onClick={() => setLesson(s)}
+                >
+                  <Hand sign={s} />
+                  {labels[s]}
+                  {learned.includes(s) && <CheckCircle2 />}
+                </button>
+              ))}
+            </div>
+            <p className="tip">{tips[lesson]}</p>
+            <button
+              className="cta"
+              disabled={camera !== 'ready' || !calibrated || (!solo && !resume && !name.trim())}
+            >
+              {solo
+                ? 'Start practice'
+                : resume
+                  ? 'Resume duel'
+                  : room
+                    ? 'Join room'
+                    : 'Create room'}
+            </button>
+          </form>
+        )}
+        {mode === 'practice' && <Practice combo={combo} index={index} round={round + 1} />}
+        {inRoom &&
+          (ended ? (
+            <section className="center">
+              <h2>Duel closed</h2>
+              <p role="alert">{error || 'Your friend left or the room expired.'}</p>
+              <button className="cta" onClick={home}>
+                Back to menu
+              </button>
+            </section>
+          ) : !match ? (
+            <h2 className="center">{status}</h2>
+          ) : match.phase === 'lobby' ? (
+            <Lobby
+              match={match}
+              seat={seat}
+              ready={() =>
+                duel.current?.send({ type: 'ready', value: !match.players[seat]?.ready })
+              }
+            />
+          ) : match.phase === 'results' ? (
+            <Results
+              match={match}
+              seat={seat}
+              rematch={() =>
+                duel.current?.send({ type: 'rematch', value: !match.players[seat]?.rematch })
+              }
+              again={() => {
+                setRoom('')
+                enter('')
+              }}
+            />
+          ) : (
+            <Arena match={match} seat={seat} offset={offset} />
+          ))}
+      </div>
+      <dialog
+        ref={dialog}
+        onCancel={close}
+        onClick={(e) => {
+          if (e.target === dialog.current) close()
+        }}
+      >
+        <section>
+          <button className="icon close" aria-label="Close" onClick={close}>
+            <X />
+          </button>
+          {modal === 'help' ? (
+            <Tutorial />
+          ) : (
+            <>
+              <h2>Settings</h2>
+              <label>
+                Sound effects
+                <input type="checkbox" checked={!mute} onChange={toggle} />
+              </label>
+              <label>
+                Reduce motion
+                <input
+                  type="checkbox"
+                  checked={reduced}
+                  onChange={() => {
+                    localStorage.setItem('motion', String(!reduced))
+                    setReduced(!reduced)
+                  }}
+                />
+              </label>
+              <label>
+                Screen shake
+                <input
+                  type="checkbox"
+                  checked={!reduced && shake}
+                  disabled={reduced}
+                  onChange={() => {
+                    localStorage.setItem('shake', String(!shake))
+                    setShake(!shake)
+                  }}
+                />
+              </label>
+            </>
+          )}
+          <button className="cta" onClick={close}>
+            {modal === 'help' ? 'Got it' : 'Done'}
+          </button>
+        </section>
+      </dialog>
+    </div>
+  )
+}
+createRoot(document.getElementById('root')!).render(<App />)

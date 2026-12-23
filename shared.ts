@@ -1,5 +1,5 @@
 export const signs = ['palm', 'fist', 'peace', '67'] as const
-export type Sign = typeof signs[number]
+export type Sign = (typeof signs)[number]
 export type Seat = 0 | 1
 export type Fighter = {
   name: string
@@ -26,15 +26,15 @@ export type Match = {
   damage: number // last hit
 }
 export type ClientEvent =
-  | {type:'create', name:string}
-  | {type:'join', name:string, room:string}
-  | {type:'resume', room:string, token:string}
-  | {type:'ready'|'rematch', value:boolean}
-  | {type:'sign', turn:string, index:number, sign:Sign}
-  | {type:'leave'}
-  | {type:'ping', at:number}
+  | { type: 'create'; name: string }
+  | { type: 'join'; name: string; room: string }
+  | { type: 'resume'; room: string; token: string }
+  | { type: 'ready' | 'rematch'; value: boolean }
+  | { type: 'sign'; turn: string; index: number; sign: Sign }
+  | { type: 'leave' }
+  | { type: 'ping'; at: number }
 export type ServerEvent =
-  | {type:'welcome', room:string, seat:Seat, token:string}
-  | {type:'state', state:Match, now:number}
-  | {type:'error', message:string}
-  | {type:'pong', at:number, now:number}
+  | { type: 'welcome'; room: string; seat: Seat; token: string }
+  | { type: 'state'; state: Match; now: number }
+  | { type: 'error'; message: string }
+  | { type: 'pong'; at: number; now: number }

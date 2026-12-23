@@ -1,8 +1,15 @@
 {
- "compilerOptions": {
-   "target":"ES2022", "lib":["ES2022","DOM","DOM.Iterable"],
-   "module":"ESNext", "moduleResolution":"Bundler", "types":["node","vite/client"],
-   "strict":true, "jsx":"react-jsx", "noEmit":true, "skipLibCheck":true, "allowImportingTsExtensions":true
- },
- "include":["src","server","tests","shared.ts","*.config.ts","e2e"]
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "types": ["node", "vite/client"],
+    "strict": true,
+    "jsx": "react-jsx",
+    "noEmit": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true
+  },
+  "include": ["src", "server", "tests", "shared.ts", "*.config.ts", "e2e"]
 }
