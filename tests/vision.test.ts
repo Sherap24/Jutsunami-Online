@@ -3,7 +3,7 @@ import test from 'node:test'
 import { evaluate, type Hand } from '../src/vision/evidence'
 import { TemporalGate } from '../src/vision/gate'
 
-import { hand, upturned } from './hand'
+import { arms, hand, upturned } from './hand'
 test('static signs work on either side and across scales, with unknown for other poses', () => {
   for (const mirror of [-1, 1]) {
     for (const scale of [0.09, 0.12, 0.19]) {
@@ -155,21 +155,27 @@ test('67 accepts a continuous alternating wave with level transitions at differe
 })
 
 test('first held palm calibrates swap travel within a bounded range', () => {
-  function motion(scale: number, span: number) {
+  function motion(scale: number, span: number, weight = 1) {
     const gate = new TemporalGate()
     for (const t of [0, 100, 200]) gate.update([hand(4, 0.5, 0.5, scale)], t)
     const positions = [1, 1, -1, -1, 1, 1]
     return positions.some(
       (s, i) =>
         gate.update(
-          [hand(4, 0.25, 0.5 + (s * span) / 2, scale), hand(4, 0.75, 0.5 - (s * span) / 2, scale)],
+          [
+            hand(4, 0.25, 0.5 + (s * span * weight) / 2, scale),
+            hand(4, 0.75, 0.5 - (s * span * (2 - weight)) / 2, scale),
+          ],
           500 + 100 * i,
         ).activated === '67',
     )
   }
   assert.equal(motion(0.1, 0.09), true)
   assert.equal(motion(0.1, 0.055), false)
-  assert.equal(motion(0.22, 0.09), false)
+  // Compact swaps work at both scales. Calibration only adjusts how far the less active hand must move.
+  assert.equal(motion(0.22, 0.09), true)
+  assert.equal(motion(0.1, 0.09, 0.4), true)
+  assert.equal(motion(0.22, 0.09, 0.4), false)
   assert.equal(motion(0.22, 0.16), true)
 })
 
@@ -203,4 +209,84 @@ test('67 uses local 3D finger bend without treating hand-relative coordinates as
       null,
     ),
   )
+})
+
+test('compact and fast Six Seven waves survive variable sampling phase and short occlusions', () => {
+  for (const [amplitude, cycle, dropouts] of [
+    [0.036, 620, 0],
+    [0.08, 420, 0],
+    [0.1, 800, 1],
+  ]) {
+    for (const dt of [50, 67, 83, 100])
+      for (let phase = 0; phase < 12; phase++) {
+        const gate = new TemporalGate()
+        const hits = []
+        for (let at = 0; at <= cycle * 1.8; at += dt) {
+          const d = amplitude * Math.cos(2 * Math.PI * (at / cycle + phase / 12))
+          const pair = [upturned(0.3, 0.5 + d), upturned(0.7, 0.5 - d, -1)]
+          if (dropouts && (at / dt) % 3 === 1) pair.pop()
+          const f = gate.update(pair, at, 4 / 3)
+          if (f.activated) hits.push(f.activated)
+        }
+        assert.deepEqual(hits, ['67'], JSON.stringify({ amplitude, cycle, dt, phase }))
+      }
+  }
+})
+
+test('opposed wrists can alternate around different resting heights', () => {
+  const results = motion((_, d) => palms(0.35 + d, 0.65 - d))
+  assert.deepEqual(
+    results.filter((f) => f.activated).map((f) => f.activated),
+    ['67'],
+  )
+})
+
+test('pose wrists take over when one or both hand shapes disappear', () => {
+  for (const mode of ['none', 'one', 'interleaved']) {
+    const gate = new TemporalGate()
+    const frames = [0.08, 0.08, 0, -0.08, -0.08, 0, 0.08, 0.08].map((d, i) => {
+      const hands = [upturned(0.26, 0.5 + d), upturned(0.74, 0.5 - d, -1)]
+      const take = mode === 'none' ? 0 : mode === 'one' ? 1 : i % 3
+      return gate.update(
+        hands.slice(0, take),
+        i * 75,
+        1,
+        [],
+        take === 2 ? undefined : arms(0.5 + d, 0.5 - d),
+      )
+    })
+    assert.ok(frames.some((f) => f.wrists))
+    assert.equal(frames.at(-1)?.activated, '67')
+  }
+})
+
+test('pose fallback rejects weak, hanging, crossed, static or parallel arms and visible fists', () => {
+  for (const issue of ['weak', 'hanging', 'crossed', 'still', 'parallel', 'one arm', 'fist']) {
+    const gate = new TemporalGate()
+    ;[0.08, 0.08, 0, -0.08, -0.08, 0, 0.08, 0.08].forEach((d, i) => {
+      const body = arms(0.5 + d, 0.5 - d)
+      if (issue === 'weak') body[16].visibility = 0.3
+      if (issue === 'hanging') body[14].y = 0.3
+      if (issue === 'crossed') body[16].x = 0.96
+      if (issue === 'still') body[16].y = body[15].y = 0.5
+      if (issue === 'parallel') body[16].y = body[15].y + 0.1
+      if (issue === 'one arm') body[16].y = 0.53
+      assert.notEqual(
+        gate.update(issue === 'fist' ? [hand(0)] : [], i * 75, 1, [], body).activated,
+        '67',
+        issue,
+      )
+    })
+  }
+})
+
+test('a single peace or fist can still activate when pose sees two wrists', () => {
+  const gate = new TemporalGate()
+  const results = [2, 0, 2].map((n, i) => {
+    const frames = [0, 100, 200].map((dt) =>
+      gate.update([hand(n)], i * 550 + dt, 1, [], arms(0.36, 0.58)),
+    )
+    return frames.at(-1)?.activated
+  })
+  assert.deepEqual(results, ['peace', 'fist', 'peace'])
 })

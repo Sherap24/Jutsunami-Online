@@ -24,7 +24,7 @@ import { Arena, Practice, Lobby, Results } from './Combat'
 import { Duel, initial, tokenFor } from './client'
 import { Hand, labels, tips } from './signs'
 import { chime, sound } from './audio'
-import { startCamera, type Frame } from './vision'
+import { startCamera, type Frame, type Tracking } from './vision'
 import './style.css'
 import './battle.css'
 
@@ -67,6 +67,7 @@ function App() {
   const [alt, setAlt] = useState(0)
   const drill67 = solo && lesson === '67'
   const combo: Sign[] = drill67 ? sixOnly : drills[round % drills.length]
+  const tracking = useRef<Tracking>('hands')
   const video = useRef<HTMLVideoElement>(null)
   const session = useRef<AbortController | null>(null)
   const duel = useRef<Duel | null>(null)
@@ -139,6 +140,7 @@ function App() {
           if (f.activated) activate.current(f.activated)
         },
         controller.signal,
+        () => tracking.current,
       )
       if (!controller.signal.aborted) setCamera('ready')
     } catch (e) {
@@ -195,8 +197,15 @@ function App() {
         ? match.sequence[match.players[seat]!.progress]
         : undefined
   const guide = expected === '67' || (setup && lesson === '67' && calibrated)
+  tracking.current = guide
+    ? 'motion'
+    : (setup && lesson === '67') ||
+        (mode === 'practice' && combo.includes('67')) ||
+        match?.sequence.includes('67')
+      ? 'warm'
+      : 'hands'
   const hint =
-    guide && frame && frame.hands < 2 && frame.candidate !== '67'
+    guide && frame && frame.hands === 1 && !frame.candidate
       ? 'Show both hands, palms up'
       : expected && frame?.candidate && expected !== frame.candidate && expected !== '67'
         ? 'Try ' + labels[expected].toLowerCase() + ' next'
@@ -301,7 +310,7 @@ function App() {
             {camera === 'ready' && !sim && (
               <div className="track" data-testid="tracking">
                 <i />
-                {frame?.hands ?? 0} hands •{' '}
+                {frame?.wrists ? 'Wrist tracking' : (frame?.hands ?? 0) + ' hands'} •{' '}
                 {frame?.candidate ? labels[frame.candidate] : 'Scanning'}
               </div>
             )}

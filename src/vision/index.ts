@@ -1,5 +1,6 @@
 import type { Frame } from './gate'
-import type { Output } from './worker'
+import type { Output, Tracking } from './worker'
+export type { Tracking } from './worker'
 export type { Frame } from './gate'
 
 /** A camera session belongs to its caller. Abort on exit or before retrying. */
@@ -7,6 +8,7 @@ export async function startCamera(
   video: HTMLVideoElement,
   onFrame: (frame: Frame) => void,
   signal: AbortSignal,
+  tracking: () => Tracking,
 ): Promise<void> {
   signal.throwIfAborted()
   if (!navigator.mediaDevices?.getUserMedia) {
@@ -64,7 +66,7 @@ export async function startCamera(
     try {
       const bitmap = await createImageBitmap(video)
       if (closed) bitmap.close()
-      else worker?.postMessage({ bitmap, at }, [bitmap])
+      else worker?.postMessage({ bitmap, at, tracking: tracking() }, [bitmap])
     } catch {
       fail('Could not read video. Restart your camera.')
     }

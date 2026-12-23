@@ -33,3 +33,16 @@ export function upturned(x: number, y: number, side = 1) {
     z: (p.y - y) * 0.55,
   }))
 }
+
+// Synthetic MediaPipe Pose observations, independent of finger landmarks.
+export function arms(left: number, right: number) {
+  const pose = Array.from({ length: 33 }, () => ({ x: 0, y: 0, z: 0, visibility: 0 }))
+  const point = (x: number, y: number) => ({ x, y, z: 0, visibility: 0.95 })
+  pose[11] = point(0.66, 0.35)
+  pose[12] = point(0.34, 0.35)
+  pose[13] = point(0.7, 0.72)
+  pose[14] = point(0.3, 0.72)
+  pose[15] = point(0.74, right)
+  pose[16] = point(0.26, left)
+  return pose
+}

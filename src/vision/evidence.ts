@@ -106,8 +106,41 @@ export function motionPalm(hand: Hand, aspect: number, world?: Hand): Palm | nul
     )
       extended++
   }
-  // A weighted palm center avoids interpreting wrist rotation as a swap.
-  const center = (axis: 'x' | 'y') =>
-    0.5 * hand[0][axis] + 0.125 * (hand[5][axis] + hand[9][axis] + hand[13][axis] + hand[17][axis])
-  return { x: center('x'), y: center('y'), open: extended >= 3 }
+  // Both models report the wrist. Use the same anchor through a dropout.
+  return { x: hand[0].x, y: hand[0].y, open: extended >= 2 }
+}
+
+export type Body = readonly (Point & { visibility?: number })[]
+
+/** Pose estimates wrists even when the palm is edge-on. It cannot reliably
+ * classify fingers. Only request this evidence during a Six Seven prompt. */
+export function poseWrists(body: Body): [Palm, Palm] | null {
+  if (body.length !== 33) return null
+  for (const index of [11, 12, 13, 14, 15, 16]) {
+    const p = body[index]
+    if (
+      !p ||
+      !Number.isFinite(p.x + p.y) ||
+      !((p.visibility ?? 0) >= 0.55) ||
+      p.x < 0 ||
+      p.x > 1 ||
+      p.y < 0 ||
+      p.y > 1
+    )
+      return null
+  }
+  const [ls, rs, le, re, lw, rw] = body.slice(11, 17)
+  // Reject hanging arms, crossed wrists and head-level reaches.
+  if (
+    (ls.x - rs.x) * (lw.x - rw.x) <= 0 ||
+    lw.y > le.y + 0.055 ||
+    rw.y > re.y + 0.055 ||
+    lw.y < ls.y - 0.35 ||
+    rw.y < rs.y - 0.35
+  )
+    return null
+  return [
+    { x: lw.x, y: lw.y, open: true },
+    { x: rw.x, y: rw.y, open: true },
+  ]
 }

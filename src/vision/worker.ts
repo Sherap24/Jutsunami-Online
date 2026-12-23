@@ -1,8 +1,9 @@
-import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision'
+import { FilesetResolver, HandLandmarker, PoseLandmarker } from '@mediapipe/tasks-vision'
 import { TemporalGate, type Frame } from './gate'
 
 export type Output = { ready: true } | { error: string } | { frame: Frame }
-type Capture = { bitmap: ImageBitmap; at: number }
+export type Tracking = 'hands' | 'warm' | 'motion'
+type Capture = { bitmap: ImageBitmap; at: number; tracking: Tracking }
 
 async function run() {
   const files = await FilesetResolver.forVisionTasks(
@@ -18,12 +19,47 @@ async function run() {
     minTrackingConfidence: 0.5,
   })
   const gate = new TemporalGate()
+  // Prepare wrist fallback ahead of a Six Seven prompt. Keep the hand
+  // model running during loading and on devices that cannot load both.
+  let pose: PoseLandmarker | undefined
+  let requested = false
+  function preparePose() {
+    requested = true
+    // MediaPipe clears the factory after creating the hand model. A distinct
+    // module URL makes the browser execute the loader again for pose, while
+    // both tasks still use the same cached WASM binary.
+    const poseFiles = { ...files, wasmLoaderPath: files.wasmLoaderPath + '?pose' }
+    void PoseLandmarker.createFromOptions(poseFiles, {
+      baseOptions: { modelAssetPath: '/vision/pose_landmarker_lite.task', delegate: 'CPU' },
+      runningMode: 'VIDEO',
+      numPoses: 1,
+      outputSegmentationMasks: false,
+    })
+      .then((result) => {
+        pose = result
+      })
+      .catch(() => {
+        console.warn('Wrist fallback unavailable. Using hand tracking.')
+      })
+  }
   self.onmessage = ({ data }: MessageEvent<Capture>) => {
-    const { bitmap, at } = data
+    const { bitmap, at, tracking } = data
+    if (!requested && tracking !== 'hands') preparePose()
     try {
       const { landmarks, worldLandmarks } = model.detectForVideo(bitmap, at)
+      let body
+      if (tracking === 'motion' && pose && landmarks.length < 2) {
+        try {
+          body = pose.detectForVideo(bitmap, at).landmarks[0]
+        } catch {
+          pose.close()
+          pose = undefined
+        }
+      }
       // Neither camera images nor landmark arrays leave this inference pipeline.
-      const frame = gate.update(landmarks, at, bitmap.width / bitmap.height, worldLandmarks)
+      const frame = gate.update(landmarks, at, bitmap.width / bitmap.height, worldLandmarks, body)
+      if (tracking === 'motion' && pose && !frame.candidate && !frame.hands)
+        frame.hint = 'Show shoulders, elbows and both hands'
       self.postMessage({ frame } satisfies Output)
     } finally {
       bitmap.close()

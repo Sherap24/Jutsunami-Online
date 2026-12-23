@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { hand, upturned } from '../tests/hand'
+import { arms, hand, upturned } from '../tests/hand'
 import { cutaways, type Match } from '../shared'
 
 const mobile = { width: 390, height: 844 }
@@ -240,9 +240,14 @@ async function syntheticHands(page: Page) {
       contentType: 'application/javascript',
       body: `let landmarks=[${JSON.stringify(hand())}];
           const poses=new BroadcastChannel('fixtures')
-          poses.onmessage=e=>{landmarks=e.data}
+          let body=[]
+          poses.onmessage=e=>{
+            landmarks=Array.isArray(e.data)?e.data:[]
+            body=e.data.arms?[e.data.arms]:[]
+          }
           export const FilesetResolver={forVisionTasks:()=>({})};
-          export const HandLandmarker={createFromOptions:()=>({
+          export const PoseLandmarker={createFromOptions:async()=>({detectForVideo:()=>({landmarks:body})})};
+          export const HandLandmarker={createFromOptions:async()=>({
             detectForVideo:()=>({landmarks})
           })}`,
     }),
@@ -323,4 +328,75 @@ test('synthetic landmarks drive both workers through a full duel, including the 
     .poll(() => page.locator('video').evaluate((v) => (v as HTMLVideoElement).srcObject))
     .toBeNull()
   await rival.close()
+})
+
+test('Six Seven drill completes from pose wrists after hand tracking is lost', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['camera'])
+  await syntheticHands(page)
+  await page.goto('/')
+  await button(page, /^practice$/i).click()
+  await button(page, /enable camera/i).click()
+  await expect(page.getByText(/calibrated!/i)).toBeVisible()
+  await button(page, /^six seven$/i).click()
+  await button(page, /practice six seven/i).click()
+  async function move(d: number) {
+    await page.evaluate(
+      (arms) => {
+        const channel = new BroadcastChannel('fixtures')
+        channel.postMessage({ arms })
+        channel.close()
+      },
+      arms(0.5 + d, 0.5 - d),
+    )
+  }
+  await move(0.036)
+  await expect(page.getByTestId('tracking')).toContainText('Wrist tracking')
+  await expect(page.getByText('Swap heights', { exact: true })).toBeVisible()
+  await move(-0.036)
+  await expect(page.getByText('Swap back!')).toBeVisible()
+  await move(0.036)
+  await expect(page.getByText('Nailed it!')).toBeVisible()
+})
+
+test('production worker runs both real models locally on a blank frame', async ({ page }) => {
+  const scripts: string[] = []
+  page.on('worker', (w) => scripts.push(w.url()))
+  await page.context().grantPermissions(['camera'])
+  await page.goto('http://127.0.0.1:4174/')
+  await button(page, /^practice$/i).click()
+  await button(page, /enable camera/i).click()
+  await expect(page.getByTestId('tracking')).toBeVisible({ timeout: 30000 })
+  // Use the same built worker in isolation to request motion mode without
+  // bypassing camera calibration in the app or faking landmark results.
+  await button(page, /back/i).click()
+  const workerURL = scripts.find((url) => url.includes('/assets/worker-'))
+  expect(workerURL).toBeDefined()
+  const result = await page.evaluate(async (url) => {
+    const worker = new Worker(url, { type: 'module' })
+    const canvas = document.createElement('canvas')
+    canvas.width = 640
+    canvas.height = 480
+    return new Promise<string>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        worker.terminate()
+        reject(Error('Wrist fallback failed to start'))
+      }, 30000)
+      worker.onerror = (e) => reject(Error(e.message))
+      worker.onmessage = async ({ data }) => {
+        if (data.error || data.frame?.activated) reject(Error('Unexpected result from blank frame'))
+        if (data.frame?.hint === 'Show shoulders, elbows and both hands') {
+          worker.terminate()
+          clearTimeout(timer)
+          resolve('both models ran')
+          return
+        }
+        const bitmap = await createImageBitmap(canvas)
+        worker.postMessage({ bitmap, at: performance.now(), tracking: 'motion' }, [bitmap])
+      }
+    })
+  }, workerURL!)
+  expect(result).toBe('both models ran')
 })
