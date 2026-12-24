@@ -55,7 +55,12 @@ function Invite({ room }: { room: string }) {
     </div>
   )
 }
-export function Lobby({ match, seat, ready }: Props & { ready: () => void }) {
+export function Lobby({
+  match,
+  seat,
+  ready,
+  cameraReady,
+}: Props & { cameraReady: boolean; ready: () => void }) {
   const me = match.players[seat]!
   return (
     <section className="lobby center">
@@ -86,7 +91,7 @@ export function Lobby({ match, seat, ready }: Props & { ready: () => void }) {
         <b className="vs">VS</b>
       </div>
       <Invite room={match.room} />
-      <button onClick={ready} className={'cta' + (me.ready ? ' alt' : '')}>
+      <button disabled={!cameraReady} onClick={ready} className={'cta' + (me.ready ? ' alt' : '')}>
         {me.ready ? 'Cancel ready' : 'Ready up'} <Check />
       </button>
     </section>
@@ -308,8 +313,9 @@ export function Results({
   match: m,
   seat,
   rematch,
+  cameraReady,
   again,
-}: Props & { rematch: () => void; again: () => void }) {
+}: Props & { cameraReady: boolean; rematch: () => void; again: () => void }) {
   const win = m.winner!,
     p = m.players[win]!,
     me = m.players[seat]!,
@@ -334,7 +340,7 @@ export function Results({
           </div>
         ))}
       </div>
-      <button className="cta" onClick={rematch}>
+      <button className="cta" disabled={!cameraReady} onClick={rematch}>
         <RotateCcw />
         {me.rematch ? 'Cancel rematch' : other.rematch ? 'Accept rematch' : 'Rematch'}
       </button>

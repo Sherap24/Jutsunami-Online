@@ -514,3 +514,162 @@ test('invite offers native sharing when supported and keeps copy after cancellat
   await expect(button(page, /copy link/i)).toBeVisible()
   await expect(button(page, /^share$/i)).toHaveCount(0)
 })
+
+test.describe('camera recovery', () => {
+  async function setup(page: Page) {
+    await page.context().grantPermissions(['camera'])
+    await syntheticHands(page)
+    await page.goto('/')
+    const tracks = await page.evaluateHandle(() => {
+      const tracks: MediaStreamTrack[] = []
+      const media = navigator.mediaDevices
+      const open = media.getUserMedia.bind(media)
+      media.getUserMedia = async (options) => {
+        const stream = await open(options)
+        tracks.push(...stream.getTracks())
+        return stream
+      }
+      return tracks
+    })
+    await button(page, /play a friend/i).click()
+    await page.getByLabel('Player name').fill('Fox')
+    await button(page, /enable camera/i).click()
+    await expect(page.getByText(/calibrated!/i)).toBeVisible()
+    return tracks
+  }
+
+  test('paused video resumes and a muted stream can reopen without losing calibration', async ({
+    page,
+  }) => {
+    const tracks = await setup(page)
+    const video = page.locator('video')
+    const before = await video.evaluate((v: HTMLVideoElement) => {
+      v.pause()
+      return v.currentTime
+    })
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 4500 })
+      .toBeGreaterThan(before + 0.1)
+    expect(await tracks.evaluate((t) => t.length)).toBe(1)
+    await video.evaluate((v: HTMLVideoElement) => {
+      v.pause()
+      const play = v.play.bind(v)
+      v.play = () => {
+        v.play = play
+        return Promise.reject(new Error('stalled'))
+      }
+      ;(v.srcObject as MediaStream).getVideoTracks()[0].dispatchEvent(new Event('mute'))
+    })
+    await expect
+      .poll(() => tracks.evaluate((t) => t.map((x) => x.readyState)))
+      .toEqual(['ended', 'live'])
+    await expect(button(page, /create room/i)).toBeEnabled()
+    await button(page, /back/i).click()
+    expect(await tracks.evaluate((t) => t.every((x) => x.readyState === 'ended'))).toBe(true)
+  })
+
+  test('sharing while hidden preserves the vote and resumes paused video on return', async ({
+    page,
+  }) => {
+    const tracks = await setup(page)
+    await button(page, /create room/i).click()
+    await button(page, /ready up/i).click()
+    await expect(button(page, /cancel ready/i)).toBeVisible()
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { value: true, configurable: true })
+      document.dispatchEvent(new Event('visibilitychange'))
+      const video = document.querySelector('video')!
+      video.pause()
+      const stream = video.srcObject as MediaStream
+      stream.getVideoTracks()[0].dispatchEvent(new Event('mute'))
+    })
+    // Stay hidden past both deadlines.
+    await page.waitForTimeout(5200)
+    await expect(page.locator('video')).toHaveJSProperty('paused', true)
+    await expect(button(page, /cancel ready/i)).toBeEnabled()
+    await page.evaluate(() => {
+      Reflect.deleteProperty(document, 'hidden')
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await expect(page.locator('video')).toHaveJSProperty('paused', false, { timeout: 1500 })
+    await expect(button(page, /cancel ready/i)).toBeEnabled()
+    expect(await tracks.evaluate((t) => t.map((x) => x.readyState))).toEqual(['live'])
+    await button(page, /leave room/i).click()
+    expect(await tracks.evaluate((t) => t[0].readyState)).toBe('ended')
+  })
+
+  test('a frozen stream that cannot restart offers retry within five seconds', async ({ page }) => {
+    const tracks = await setup(page)
+    await page.evaluate(() => {
+      const v = document.querySelector('video')!
+      v.pause()
+      v.play = async () => {}
+      navigator.mediaDevices.getUserMedia = async () => {
+        throw new Error('busy')
+      }
+    })
+    await expect(button(page, /try again/i)).toBeVisible({ timeout: 5000 })
+    expect(await tracks.evaluate((t) => t[0].readyState)).toBe('ended')
+  })
+
+  test('a silent worker has a separate five-second deadline', async ({ page }) => {
+    const tracks = await setup(page)
+    await page.evaluate(() => {
+      Worker.prototype.postMessage = ({ bitmap }) => bitmap.close()
+    })
+    await expect(button(page, /try again/i)).toBeVisible({ timeout: 6500 })
+    await expect(page.getByRole('alert')).toContainText('tracking timed out')
+    expect(await tracks.evaluate((t) => t.map((x) => x.readyState))).toEqual(['ended'])
+  })
+
+  test('camera failure withdraws votes and retry preserves the match seat', async ({
+    page,
+    browser,
+  }) => {
+    const tracks = await setup(page)
+    await button(page, /create room/i).click()
+    const invite = await page.getByLabel('Invite link').inputValue()
+    const guest = await browser.newPage()
+    await guest.goto(invite + '&sim=1')
+    await guest.getByLabel('Player name').fill('Tiger')
+    await button(guest, /join room/i).click()
+    const fail = async () => {
+      await tracks.evaluate((t) => t.at(-1)!.dispatchEvent(new Event('ended')))
+      await expect(button(page, /try again/i)).toBeVisible()
+    }
+    await button(page, /ready up/i).click()
+    await expect(guest.locator('.slot.p0')).toContainText('✓ Ready')
+    await fail()
+    await expect(button(page, /ready up/i)).toBeDisabled({ timeout: 2000 })
+    await expect(guest.locator('.slot.p0')).toContainText('Not ready')
+    await button(page, /try again/i).click()
+    await button(page, /ready up/i).click()
+    await button(guest, /ready up/i).click()
+    await expect(page.locator('[data-phase=battle]')).toBeVisible()
+    await fail()
+    await button(page, /try again/i).click()
+    await expect(page.getByTestId('tracking')).toBeVisible()
+    await expect(page.locator('[data-phase=battle]')).toBeVisible()
+    await expect(page.locator('.hp.p0')).toContainText('Fox • YOU')
+    expect(page.url()).toBe(invite)
+    for (let round = 1; round <= 3; round++) {
+      await expect(guest.locator('[data-phase=battle]')).toBeVisible()
+      const combo = await guest
+        .locator('.sequence [data-sign]')
+        .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-sign')!))
+      for (const sign of combo)
+        await guest.keyboard.press(String(['palm', 'fist', 'peace', '67'].indexOf(sign) + 1))
+      await expect(guest.locator('[data-phase=attack]')).toBeVisible()
+    }
+    await button(page, /rematch/i).click()
+    await expect(button(guest, /accept rematch/i)).toBeVisible()
+    await fail()
+    await expect(button(page, /rematch/i)).toBeDisabled()
+    await expect(button(guest, /^rematch$/i)).toBeVisible()
+    await button(page, /try again/i).click()
+    await expect(button(page, /rematch/i)).toBeEnabled()
+    await button(page, /leave room/i).click()
+    expect(await tracks.evaluate((t) => t.every((x) => x.readyState === 'ended'))).toBe(true)
+    await guest.close()
+  })
+})

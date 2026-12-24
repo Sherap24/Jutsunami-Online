@@ -153,6 +153,12 @@ function App() {
   useEffect(() => {
     if (ended) session.current?.abort()
   }, [ended])
+  const vote =
+    match?.phase === 'lobby' ? 'ready' : match?.phase === 'results' ? 'rematch' : undefined
+  const voted = vote && match?.players[seat]?.[vote]
+  useEffect(() => {
+    if (camera === 'failed' && vote && voted) duel.current?.send({ type: vote, value: false })
+  }, [camera, vote, voted])
   const close = () => setModal(null)
   useEffect(() => {
     if (modal) dialog.current?.showModal()
@@ -210,14 +216,15 @@ function App() {
         video.current!,
         (f) => {
           if (f.error) return fail(f.error)
+          setCamera('ready')
           setFrame(f)
           if (f.activated) activate.current(f.activated)
         },
         controller.signal,
         () => tracking.current,
         () => duel.current?.battleTurn,
+        () => setCamera('loading'),
       )
-      if (!controller.signal.aborted) setCamera('ready')
     } catch (e) {
       if (controller.signal.aborted) return
       const reason = e as Error
@@ -510,6 +517,7 @@ function App() {
             <Lobby
               match={match}
               seat={seat}
+              cameraReady={camera === 'ready'}
               ready={() =>
                 duel.current?.send({ type: 'ready', value: !match.players[seat]?.ready })
               }
@@ -518,6 +526,7 @@ function App() {
             <Results
               match={match}
               seat={seat}
+              cameraReady={camera === 'ready'}
               rematch={() =>
                 duel.current?.send({ type: 'rematch', value: !match.players[seat]?.rematch })
               }
