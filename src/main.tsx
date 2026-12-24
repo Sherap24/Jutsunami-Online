@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { type Sign, signs, alternative } from '../shared'
 import { Home, Tutorial, Demo } from './Home'
+import { DrillTabs, type Drill } from './DrillTabs'
 import { Arena, Practice, Lobby, Results } from './Combat'
 import { Duel, initial, tokenFor } from './client'
 import { Hand, labels, tips } from './signs'
@@ -136,7 +137,8 @@ function App() {
   const [round, setRound] = useState(0)
   const [index, setIndex] = useState(0)
   const [alt, setAlt] = useState(0)
-  const drill67 = solo && lesson === '67'
+  const [drill, setDrill] = useState<Drill>('combos')
+  const drill67 = solo && drill === '67'
   const combo: Sign[] = drill67 ? sixOnly : drills[round % drills.length]
   const tracking = useRef<Tracking>('hands')
   const video = useRef<HTMLVideoElement>(null)
@@ -249,6 +251,7 @@ function App() {
     calibrate(sim)
     setCamera(sim ? 'ready' : 'off')
     setLesson('palm')
+    setDrill('combos')
     setAlt(0)
     setRound(0)
     setIndex(0)
@@ -462,7 +465,10 @@ function App() {
                   type="button"
                   className={s === lesson ? 'chosen' : ''}
                   aria-pressed={s === lesson}
-                  onClick={() => setLesson(s)}
+                  onClick={() => {
+                    setLesson(s)
+                    setDrill(s === '67' ? '67' : 'combos')
+                  }}
                 >
                   <Hand sign={s} />
                   {labels[s]}
@@ -488,19 +494,20 @@ function App() {
           </form>
         )}
         {mode === 'practice' && (
-          <Practice
-            combo={combo}
-            index={index}
-            round={round + 1}
-            alt={alt}
-            drill67={drill67}
-            switchDrill={() => {
-              setLesson(drill67 ? 'palm' : '67')
-              setIndex(0)
-              setAlt(0)
-              setRound(0)
-            }}
-          />
+          <div className="drillPane">
+            <DrillTabs
+              drill={drill}
+              choose={(next) => {
+                setDrill(next)
+                setIndex(0)
+                setAlt(0)
+                setRound(0)
+              }}
+            />
+            {(drill === 'combos' || drill === '67') && (
+              <Practice combo={combo} index={index} round={round + 1} alt={alt} drill67={drill67} />
+            )}
+          </div>
         )}
         {inRoom &&
           (ended ? (
