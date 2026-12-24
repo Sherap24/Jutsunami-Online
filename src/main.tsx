@@ -43,9 +43,80 @@ const sixOnly: Sign[] = ['67']
 type Mode = 'home' | 'setup' | 'online' | 'practice'
 const media = matchMedia('(prefers-reduced-motion: reduce)')
 
+function InviteCheck({ room, confirm }: { room: string; confirm: (room: string) => void }) {
+  const [attempt, setAttempt] = useState(0)
+  const [failure, setFailure] = useState<{ title: string; message: string }>()
+  useEffect(() => {
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => controller.abort(), 7000)
+    let active = true
+    async function check() {
+      try {
+        const response = await fetch('/api/duel', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ event: { type: 'check', room } }),
+          signal: controller.signal,
+          cache: 'no-store',
+        })
+        const data = await response.json()
+        if (!active) return
+        if (response.status === 200 && data?.available === true) return confirm(room)
+        if (response.status === 404 || response.status === 409) {
+          const event = data?.events?.[0]
+          setFailure({
+            title: response.status === 409 ? 'Room full' : 'Room unavailable',
+            message:
+              event?.type === 'error' && typeof event.message === 'string'
+                ? event.message
+                : 'Ask your friend for a new invite.',
+          })
+          return
+        }
+        throw new Error()
+      } catch {
+        if (active)
+          setFailure({
+            title: 'Can’t check invite',
+            message: 'Check your connection and try again.',
+          })
+      } finally {
+        window.clearTimeout(timer)
+      }
+    }
+    void check()
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [room, confirm, attempt])
+  return (
+    <section className="center">
+      <div className="eyebrow">Private duel</div>
+      <h2 role="status">{failure?.title ?? 'Checking invite…'}</h2>
+      {failure && (
+        <>
+          <p role="alert">{failure.message}</p>
+          <button
+            className="cta"
+            onClick={() => {
+              setFailure(undefined)
+              setAttempt((n) => n + 1)
+            }}
+          >
+            Try again
+          </button>
+        </>
+      )}
+    </section>
+  )
+}
+
 function App() {
   const [mode, setMode] = useState<Mode>(invitation ? 'setup' : 'home')
   const [room, setRoom] = useState(invitation)
+  const [confirmedRoom, setConfirmedRoom] = useState('')
   const [name, setName] = useState(sessionStorage.getItem('player') ?? '')
   const [connection, setConnection] = useState(initial)
   const { match, seat, status, rtt, error, offset } = connection
@@ -76,6 +147,8 @@ function App() {
   const resume = Boolean(room && tokenFor(room))
   const inRoom = mode === 'online'
   const setup = mode === 'setup'
+  const checkingInvite =
+    import.meta.env.VITE_ROOM_HTTP === '1' && setup && !!room && !resume && confirmedRoom !== room
   const ended = error || match?.phase === 'left'
   useEffect(() => {
     if (ended) session.current?.abort()
@@ -128,6 +201,7 @@ function App() {
     setFrame(undefined)
   }
   async function enable() {
+    if (checkingInvite) return
     session.current?.abort()
     const controller = (session.current = new AbortController())
     setCamera('loading')
@@ -213,6 +287,7 @@ function App() {
   const onlineBattle = inRoom && match && !['lobby', 'results', 'left'].includes(match.phase)
   const showCamera =
     mode !== 'home' &&
+    !checkingInvite &&
     !ended &&
     (setup || mode === 'practice' || onlineBattle || camera === 'failed')
   return (
@@ -286,6 +361,7 @@ function App() {
         />
       )}
       <div className={setup ? 'setupGrid' : mode === 'practice' ? 'drillGrid' : 'liveGrid'}>
+        {checkingInvite && <InviteCheck room={room} confirm={setConfirmedRoom} />}
         <section
           className={
             'camera' + (showCamera ? '' : ' hidden') + (camera === 'failed' ? ' failed' : '')
@@ -326,7 +402,7 @@ function App() {
             {frame && <div className="scan" style={{ width: frame.progress * 100 + '%' }} />}
           </div>
           {camera === 'failed' && <p role="alert">{problem}</p>}
-          {(camera === 'off' || camera === 'failed') && (
+          {!checkingInvite && (camera === 'off' || camera === 'failed') && (
             <button className="cta" onClick={enable}>
               <Camera />
               {camera === 'failed' ? 'Try again' : 'Enable camera'}
@@ -340,7 +416,7 @@ function App() {
             </small>
           )}
         </section>
-        {setup && (
+        {setup && !checkingInvite && (
           <form
             onSubmit={(e) => {
               e.preventDefault()

@@ -1,5 +1,7 @@
 # Jutsunami Online
 
+[Play online](https://jutsunami-online.effervescentfacet8.chatgpt.site/) · [Invite instructions, public deployment and scaling plan](PLAYTEST.md)
+
 Two players race through the same hand signs. No accounts, microphone, public chat or camera sharing. Everything here runs separately from the Python desktop demo.
 
 Choose **Watch demo** to preview all five hits without enabling the camera. **Alien Pickup** scans and returns an earthling. **Touch Grass** catches a rare gamer outdoors. In **Talent Show**, one judge loves you unconditionally. Both players see the same two comedy hits in the opening rounds, then Six Seven and Aura Overload if the duel lasts that long. The next rematch opens with the unused gag.
@@ -16,7 +18,7 @@ npm run dev
 
 Open [localhost:3000](http://localhost:3000). Development binds to loopback. Dev and build automatically prepare MediaPipe files from npm and fetch the pinned [Google hand model](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task) and [Pose Landmarker Lite](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task) once, checking both SHA-256 digests. A fresh build needs network access. All runtime assets load from the same origin. For a corporate proxy, use current Node 24 with standard HTTPS_PROXY settings.
 
-## Play with your brother
+## Play with a friend
 
 1. Use separate laptops with front-facing webcams. A camera needs a **trusted HTTPS** page or loopback. An ordinary HTTP LAN IP will generally fail. Both browsers must reach one server.
 2. For a private two-laptop test without deployment, run the app on laptop A. If A already accepts SSH from B, on B run `ssh -N -L 3000:127.0.0.1:3000 USER@HOST`, replacing USER and HOST with the login and address of A. Keep that terminal open. Each laptop now reaches the same service at `http://localhost:3000`. Close the tunnel afterward with Ctrl+C. Alternatively, use a single trusted HTTPS host accessible to both of you.
@@ -40,7 +42,7 @@ The browser suite uses system Chromium at /usr/bin/chromium when available, othe
 
 **Developer shortcut.** On the dev server only, open `/?sim=1` and append `&sim=1` to the room URL in a separate browser context. Use 1 palm, 2 fist, 3 peace and 4 Six Seven. A tab remembers this until `/?sim=0` or tab close. Copied invites omit it. Production strips the shortcut.
 
-## Deploy a single server
+## Self-host the Node WebSocket version
 
 ```sh
 npm ci

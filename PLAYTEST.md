@@ -1,0 +1,31 @@
+# Jutsunami friend playtest
+
+[Open Jutsunami](https://jutsunami-online.effervescentfacet8.chatgpt.site/) in a full browser on each device. Anyone with the site link can play without signing in. No changes to your existing domain are needed.
+
+1. The host chooses **Play a friend**, enters a nickname, enables the camera and holds one open palm toward it until calibrated. Choose **Create room** and send **Copy link** privately. Keep the tab open.
+2. The guest opens that room link. We check availability before camera setup. Enter a nickname, calibrate, then choose **Join room**. Both players choose **Ready up**.
+3. Follow the signs left to right. For Six Seven, hold both palms upward, start with one a little higher, swap their heights and swap back. Small motions work best with both hands apart and in frame. The one-hand alternative is peace, fist, peace.
+4. Try a rematch. If you briefly lose the connection, reload in the same tab to recover your seat. After expiry, create a new room.
+
+Use a nickname you are comfortable sharing. Whoever opens a fresh invite first can take the other seat. Keep the link out of public posts. The browser handles camera images and landmarks locally. Only game data goes to the server. Room snapshots include names, seat tokens, progress and timestamps. Explicit leave deletes the room. Expired rows become inaccessible and are reclaimed in batches during new admissions. The host may maintain separate infrastructure logs.
+
+## What protects a match
+
+The Sites build uses one HTTPS origin, a Worker and D1. Each 10-character room has a revision. A conflicting write retries against the newly committed version up to five attempts. The first valid finish committed wins. Simultaneous replies cannot both deduct HP. Different network delays still affect play. A modified client can forge a sign, so use this for friendly games.
+
+Each browser runs one poll at a time with jitter and backoff. Signs go immediately. The server skips unchanged state payloads, persists heartbeats at most once per five seconds per seat, marks a seat offline after 18 seconds since its last saved heartbeat and allows 45 seconds to reclaim it. An idle game expires after 30 minutes.
+
+New rooms are limited to 12 attempts per minute per rotating hashed IP bucket with a shared fallback. The server enforces a 1 KiB request limit and caps admission at 100 active rooms. A local SQLite test filled 100 rooms, rejected room 101, polled all existing rooms and recovered capacity after expiry. This tests policy only. The public service has no measured concurrency guarantee.
+
+## Before promoting it widely
+
+- Budget requests. At a 360 ms delay, two battling clients generate roughly 5.6 polls per second per room before network delay. For 20 ongoing battles that is about 111 polls per second plus player actions. Lobby and results delays are 950 and 1,800 ms. Check actual Sites quotas and database usage before raising limits. The [direct Workers plan limits](https://developers.cloudflare.com/workers/platform/limits/) may differ.
+- Use a separate test environment. Ramp from 1 to 5, 10, 25 and 50 simultaneous rooms, include reconnects and simultaneous finishes, and track p95 sign acknowledgement, error rates, write retries, timeouts, mismatched HP and room expiry. Stop on divergent outcomes, sustained errors or quota pressure. Reserve capacity for existing players and rate-limit repeated invalid joins and polls at the edge.
+- If polling dominates, consider one WebSocket coordinator per room with alarms for deadlines, e.g. [Durable Objects](https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/) on a compatible host. Check [limits](https://developers.cloudflare.com/durable-objects/platform/limits/) and [pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) first. The present Sites project uses D1. A separate host or additional binding support would be required. Keep models and art on a CDN and never proxy camera video.
+- For a personal domain later, use a dedicated subdomain to isolate the game from the main website. A [Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) requires a running local server and has no uptime guarantee. [Render Free](https://render.com/docs/free) can sleep after inactivity, interrupting in-memory sessions. The Sites link avoids both dependencies for this pilot.
+
+## Release and verification
+
+Use Node 24 in web/. Run `npm ci`, `npm test` and `npm run e2e` for the local WebSocket edition. Run `npm run build:site` last for Sites. Use a clean build directory for a release. Include the source manifest, dist/client, dist/server, dist/.openai and the drizzle migrations with their journal. Keep the Sites source repository separate from the GitHub sprint branch. The tracked project ID identifies this game and grants no write access.
+
+For one disposable match on an authorized origin run `node scripts/duel-smoke.mjs https://jutsunami-online.effervescentfacet8.chatgpt.site`. This creates two synthetic seats and checks joining, rejecting an invalid token, simultaneous finishes, KO, rematch and leave. It does not test camera accuracy or run a load test. Before a larger release, test two physical webcams, real phones, background-tab recovery, cold model downloads and cross-region play.

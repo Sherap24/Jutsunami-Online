@@ -1,4 +1,3 @@
-import { randomInt, randomUUID } from 'node:crypto'
 import { alternative, cutaways } from '../shared'
 import type { Fighter, Match, Seat, ServerEvent, Sign } from '../shared'
 
@@ -15,6 +14,16 @@ type Room = {
 const IDLE = 30 * 60_000
 const RECONNECT = 45_000
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+
+// Web Crypto works in Node and in the hosted worker.
+function randomInt(size: number) {
+  return Math.floor((crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32) * size)
+}
+
+export type RoomRecord = {
+  room: Room
+  seen: number[]
+}
 
 function fighter(name: string, hp: number): Fighter {
   return {
@@ -55,7 +64,7 @@ function countdown(room: Room, now: number, next: boolean) {
           : 'Aura Overload'
   }
   state.phase = 'countdown'
-  state.turn = randomUUID()
+  state.turn = crypto.randomUUID()
   state.winner = null
   state.damage = 0
   state.until = now + (next && state.round > 1 ? 1500 : 3000)
@@ -109,7 +118,10 @@ export class Rooms {
   private rooms = new Map<string, Room>()
   private active = new Map<Peer, { room: Room; seat: Seat }>()
 
-  constructor(private readonly maxHp = 100) {
+  constructor(
+    private readonly maxHp = 100,
+    private readonly digits = 6,
+  ) {
     if (!Number.isInteger(maxHp) || maxHp < 1 || maxHp > 1000) {
       throw new Error('START_HP must be an integer from 1 to 1000')
     }
@@ -118,7 +130,9 @@ export class Rooms {
   private create(name: string): Room {
     let code: string
     do {
-      code = Array.from({ length: 6 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('')
+      code = Array.from({ length: this.digits }, () => ALPHABET[randomInt(ALPHABET.length)]).join(
+        '',
+      )
     } while (this.rooms.has(code))
     const state: Match = {
       room: code,
@@ -138,7 +152,7 @@ export class Rooms {
       started: 0,
       opener: randomInt(cutaways.length),
       idleUntil: 0,
-      sessions: [{ token: randomUUID(), peer: null, expires: Infinity }],
+      sessions: [{ token: crypto.randomUUID(), peer: null, expires: Infinity }],
     }
     this.rooms.set(code, room)
     return room
@@ -235,6 +249,59 @@ export class Rooms {
     broadcast(room, now)
   }
 
+  // A hosted request gets a fresh Rooms instance and just one persisted room.
+  // Rebuild transient peers without exposing either seat token to the other.
+  request(saved: RoomRecord | null, event: Record<string, unknown>, token: unknown, now: number) {
+    const events: ServerEvent[] = []
+    const peer: Peer = (e) => {
+      if (e.type !== 'state') events.push(e)
+    }
+    const seen = saved?.seen ?? []
+    let room = saved?.room
+    if (room) {
+      const seat = event.type === 'join' ? -1 : room.sessions.findIndex((s) => s?.token === token)
+      if (event.type !== 'join' && seat < 0) return { error: 'Invalid seat. Ask for a new invite.' }
+      this.rooms.set(room.state.room, room)
+      room.sessions.forEach((s, index) => {
+        if (!s || !room!.state.players[index]?.online) return
+        s.peer = index === seat ? peer : () => {}
+        s.expires = Infinity
+        this.active.set(s.peer, { room: room!, seat: index as Seat })
+      })
+      // Rehydrate both Infinity deadlines (encoded as null) before pausing.
+      room.sessions.forEach((s, index) => {
+        if (!s?.peer) return
+        const timeout = seen[index] + 18000
+        if (now >= timeout) this.disconnect(s.peer, timeout)
+      })
+      this.advance(room, now)
+      if (room.state.phase === 'left') return { error: 'Room not found or expired.' }
+      if (event.type === 'join') {
+        this.receive(peer, event, now)
+      } else {
+        // A returning tab can reclaim only its own seat.
+        if (!this.active.has(peer))
+          this.receive(peer, { type: 'resume', room: room.state.room, token }, now)
+        else if (event.type === 'resume')
+          peer({
+            type: 'welcome',
+            room: room.state.room,
+            token: room.sessions[seat]!.token,
+            seat: seat as Seat,
+          })
+        if (event.type !== 'poll' && event.type !== 'resume') this.receive(peer, event, now)
+      }
+    } else {
+      this.receive(peer, event, now)
+      room = this.active.get(peer)?.room
+    }
+    const failure = events.find((e) => e.type === 'error')
+    if (failure || !room) return { error: failure?.message ?? 'Room not found or expired.' }
+    const owner = this.active.get(peer)
+    if (owner && now - (seen[owner.seat] ?? 0) >= 5000) seen[owner.seat] = now
+    return { events, record: { room, seen } }
+  }
+
   private enter(peer: Peer, event: Record<string, unknown>, now: number) {
     const fail = (message: string) => peer({ type: 'error', message })
     const name = typeof event.name === 'string' ? event.name.trim() : ''
@@ -256,7 +323,7 @@ export class Rooms {
       if (event.type === 'join') {
         if (room.sessions[1]) return fail('This room is full.')
         seat = 1
-        room.sessions[1] = { token: randomUUID(), peer: null, expires: Infinity }
+        room.sessions[1] = { token: crypto.randomUUID(), peer: null, expires: Infinity }
         room.state.players[1] = fighter(name, this.maxHp)
       } else {
         seat = room.sessions[0].token === event.token ? 0 : 1

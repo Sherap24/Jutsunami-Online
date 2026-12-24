@@ -1,3 +1,4 @@
+import { HttpTransport } from './http'
 import type { ClientEvent, ServerEvent, Seat, Match, Sign } from '../shared'
 
 export const invite = (room: string) => location.origin + '/?room=' + room
@@ -13,6 +14,7 @@ export type Connection = {
 export const initial: Connection = { seat: 0, status: 'Connecting…', offset: 0, rtt: 0 }
 
 export class Duel {
+  private http?: HttpTransport
   private ws?: WebSocket
   private timer?: number
   private retry?: number
@@ -31,7 +33,13 @@ export class Duel {
       : token
         ? { type: 'resume', room, token }
         : { type: 'join', name, room }
-    this.connect()
+    if (import.meta.env.VITE_ROOM_HTTP === '1') {
+      this.http = new HttpTransport(
+        this.hello,
+        (event) => this.receive(event),
+        (patch) => this.publish(patch),
+      )
+    } else this.connect()
   }
   private publish(patch: Partial<Connection>) {
     this.state = { ...this.state, ...patch }
@@ -54,30 +62,7 @@ export class Duel {
     ws.onmessage = (e) => {
       if (this.stopped) return
       lastSeen = Date.now()
-      const event: ServerEvent = JSON.parse(e.data)
-      switch (event.type) {
-        case 'pong': {
-          const rtt = Date.now() - event.at
-          this.publish({ rtt, offset: event.now + rtt / 2 - Date.now() })
-          break
-        }
-        case 'welcome': {
-          this.attempts = 0
-          const { seat, room, token } = event
-          sessionStorage.setItem('seat:' + room, token)
-          history.replaceState(null, '', invite(room))
-          this.hello = { type: 'resume', room, token }
-          this.publish({ seat, status: 'Online' })
-          break
-        }
-        case 'state':
-          this.publish({ match: event.state })
-          if (event.state.phase === 'left') this.stop(false)
-          break
-        case 'error':
-          this.publish({ error: event.message })
-          this.stop(false)
-      }
+      this.receive(JSON.parse(e.data))
     }
     ws.onclose = () => {
       clearInterval(this.timer)
@@ -90,7 +75,34 @@ export class Duel {
       this.retry = window.setTimeout(() => this.connect(), Math.min(500 * this.attempts, 3000))
     }
   }
+  private receive(event: ServerEvent) {
+    if (this.stopped) return
+    switch (event.type) {
+      case 'pong': {
+        const rtt = Date.now() - event.at
+        this.publish({ rtt, offset: event.now + rtt / 2 - Date.now() })
+        break
+      }
+      case 'welcome': {
+        this.attempts = 0
+        const { seat, room, token } = event
+        sessionStorage.setItem('seat:' + room, token)
+        history.replaceState(null, '', invite(room))
+        this.hello = { type: 'resume', room, token }
+        this.publish({ seat, status: 'Online' })
+        break
+      }
+      case 'state':
+        this.publish({ match: event.state })
+        if (event.state.phase === 'left') this.stop(false)
+        break
+      case 'error':
+        this.publish({ error: event.message })
+        this.stop(false)
+    }
+  }
   send(event: ClientEvent) {
+    if (this.http) return this.http.send(event)
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(event))
   }
   play(sign: Sign) {
@@ -100,7 +112,9 @@ export class Duel {
     this.send({ type: 'sign', sign, turn: match.turn, index: me.progress + (me.alt ?? 0) })
   }
   stop(leave = true) {
-    if (leave) this.send({ type: 'leave' })
+    if (this.stopped) return
+    if (this.http) this.http.stop(leave)
+    else if (leave) this.send({ type: 'leave' })
     this.stopped = true
     if (this.hello.type === 'resume') sessionStorage.removeItem('seat:' + this.hello.room)
     clearInterval(this.timer)
