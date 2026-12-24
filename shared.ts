@@ -65,7 +65,11 @@ export function readSigns(
 export const signIndex = (player: Fighter) => player.progress + (player.alt ?? 0)
 
 // Only advance input progress. The server alone commits the hit.
-export function advanceSign(sequence: Sign[], player: Fighter, sign: Sign) {
+export function advanceSign(
+  sequence: Sign[],
+  player: Pick<Fighter, 'progress' | 'alt'>,
+  sign: Sign,
+) {
   const expected = sequence[player.progress]
   if (sign !== expected) {
     const alt = player.alt ?? 0
