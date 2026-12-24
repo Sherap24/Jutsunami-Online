@@ -171,7 +171,8 @@ test('first held palm calibrates swap travel within a bounded range', () => {
     )
   }
   assert.equal(motion(0.1, 0.09), true)
-  assert.equal(motion(0.1, 0.055), false)
+  assert.equal(motion(0.1, 0.055), true)
+  assert.equal(motion(0.1, 0.044), false)
   // Compact swaps work at both scales. Calibration only adjusts how far the less active hand must move.
   assert.equal(motion(0.22, 0.09), true)
   assert.equal(motion(0.1, 0.09, 0.4), true)
@@ -213,6 +214,7 @@ test('67 uses local 3D finger bend without treating hand-relative coordinates as
 
 test('compact and fast Six Seven waves survive variable sampling phase and short occlusions', () => {
   for (const [amplitude, cycle, dropouts] of [
+    [0.026, 620, 0],
     [0.036, 620, 0],
     [0.08, 420, 0],
     [0.1, 800, 1],
@@ -289,4 +291,43 @@ test('a single peace or fist can still activate when pose sees two wrists', () =
     return frames.at(-1)?.activated
   })
   assert.deepEqual(results, ['peace', 'fist', 'peace'])
+})
+
+test('small waves work through wrist tracking while low-amplitude jitter stays quiet', () => {
+  for (const amplitude of [0.022, 0.026]) {
+    for (const dt of [50, 67, 83, 100]) {
+      for (let phase = 0; phase < 12; phase++) {
+        const gate = new TemporalGate()
+        const events = []
+        for (let at = 0; at < 1116; at += dt) {
+          const d = amplitude * Math.cos(2 * Math.PI * (at / 620 + phase / 12))
+          const f = gate.update([], at, 4 / 3, [], arms(0.5 + d, 0.5 - d))
+          if (f.activated) events.push(f.activated)
+        }
+        assert.deepEqual(
+          events,
+          amplitude === 0.026 ? ['67'] : [],
+          JSON.stringify({ amplitude, dt, phase }),
+        )
+      }
+    }
+  }
+})
+
+test('small opposing swaps can start from different resting heights', () => {
+  const frames = motion((_, d) => palms(0.35 - d * 0.36, 0.65 + d * 0.36))
+  assert.deepEqual(
+    frames.filter((f) => f.activated).map((f) => f.activated),
+    ['67'],
+  )
+})
+
+test('one large wave with small tracking noise on the resting hand does not count', () => {
+  const gate = new TemporalGate()
+  for (const t of [0, 100, 200]) gate.update([hand(4, 0.5, 0.5, 0.1)], t)
+  for (let i = 0; i < 18; i++) {
+    const d = Math.cos((2 * Math.PI * i) / 8)
+    const frame = gate.update(palms(0.5 + 0.15 * d, 0.5 - 0.02 * d), 500 + i * 75)
+    assert.equal(frame.activated, null)
+  }
 })

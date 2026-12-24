@@ -8,7 +8,13 @@ The reported movement is two upturned palms moving up and down in opposite direc
 - [dudha369/six-seven](https://github.com/dudha369/six-seven/blob/998ba1bc606fce83d07957a23cb28d50f593f56d/sixseven/core/detector.py) checks elbow bend and opposite changes in smoothed wrist heights from MediaPipe Pose. [6-7challange](https://github.com/TypeThe0ry/6-7challange/blob/184553fd9d3545e20b3c0cf44ad831030546e1d8/client/src/hooks/useRepCounter.js) tracks peaks for each wrist independently.
 - [SixtySevenDetector](https://github.com/8ryuk/SixtySevenDetector/blob/9091b9ed5b03ffdca08aa1c15bbec872c4b052ff/src/detector.py) and [67-Detector](https://github.com/ShrikarSwami/67-Detector/blob/21aaf0fddcfe768f5c8a4523e999967b214570f4/sixty_seven_detector.py) track average wrist height. Equal and opposite movements cancel in that average.
 
-## Controlled comparison
+## Public playtest tuning
+
+After players reported missed small waves, the required change in vertical hand separation dropped from 11.5% to 9% of frame height. Per-hand travel now scales from 2.5% to 4%. Each hand must account for at least 18% of a crossing. For uneven resting heights the two evidence thresholds are 5% and 7.5%. Timing, two reversals, damage and cooldowns stay the same.
+
+At ±2.6% displacement and a 620 ms cycle, the updated gate passed all 48 synthetic combinations below for both cupped palms and pose wrists. The previous 11.5% threshold missed this motion. The new wrist test also rejects all 48 traces at ±2.2%. A separate regression covers one big wave with small opposing noise on the other arm. Stronger jitter can still cause false activations. No physical-camera accuracy estimate is available.
+
+## Historical controlled comparison
 
 Counts are runs with at least one Six Seven activation or at least two 67 Duels reps out of 48 inputs per row. The comparison exercised the actual 67 Duels RepCounter with its documented thresholds, separately from its camera, UI and game. Both Jutsunami builds used their TemporalGate defaults without a prior calibration frame. These are constructed development examples. They cannot measure webcam accuracy, participant performance or the models' ability to detect a hand.
 

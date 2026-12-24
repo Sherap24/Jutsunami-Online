@@ -8,13 +8,13 @@ export class Swaps {
   private previous?: Pair
   private peak?: Peak
   private count = 0
-  private travel = 0.035
+  private travel = 0.03
   private calibrated = false
 
   calibrate(scale: number) {
     if (this.calibrated) return
     this.calibrated = true
-    this.travel = Math.max(0.03, Math.min(0.045, scale * 0.45))
+    this.travel = Math.max(0.025, Math.min(0.04, scale * 0.38))
   }
 
   reset() {
@@ -75,12 +75,15 @@ export class Swaps {
     const moved = (p: Pair, minimum: number) =>
       (p.right.y - peak.right.y) * next >= minimum && (peak.left.y - p.left.y) * next >= minimum
     if (crossed) {
-      if (!moved(target, this.travel) || (target.gap - peak.gap) * next < 0.115) return
+      // Each hand contributes at least 18% of the swap so noise from a
+      // resting hand cannot complete a large one-arm wave.
+      const swing = (target.gap - peak.gap) * next
+      if (swing < 0.09 || !moved(target, Math.max(this.travel, swing * 0.18))) return
     } else if (
       Math.abs(prior.gap) < 0.01 ||
       Math.abs(gap) < 0.01 ||
-      !moved(prior, 0.06) ||
-      !moved(current, 0.09)
+      !moved(prior, 0.05) ||
+      !moved(current, 0.075)
     )
       return
 
