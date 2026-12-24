@@ -1246,3 +1246,14 @@ dialog .cta {
   align-items: center;
   gap: 22px;
 }
+@media (max-width: 480px) {
+  .drillTabs {
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+  .drillTabs button {
+    font-size: 15px;
+    padding: 9px 8px;
+    white-space: nowrap;
+  }
+}
