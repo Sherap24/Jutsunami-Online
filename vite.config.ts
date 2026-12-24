@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { defineConfig } from 'vite'
+import { visionPaths } from './vision-assets.mjs'
 
 function buildId() {
   const id = process.env.BUILD_ID?.trim()
@@ -16,5 +17,8 @@ function buildId() {
 
 export default defineConfig({
   worker: { format: 'es' },
-  define: { 'import.meta.env.BUILD_ID': JSON.stringify(buildId()) },
+  define: {
+    'import.meta.env.BUILD_ID': JSON.stringify(buildId()),
+    'import.meta.env.VISION_PATHS': JSON.stringify(visionPaths),
+  },
 })

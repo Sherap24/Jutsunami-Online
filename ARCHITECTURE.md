@@ -12,6 +12,12 @@ Both ready votes issue a new turn with a server deadline. The server accepts onl
 
 WebSockets start the reconnect window on disconnect. The hosted Worker detects a disconnect 18 seconds after the last saved heartbeat. Invite checks and row expiry use the same deadlines as the seats. At 100 active rooms, a new admission may replace the lobby with the oldest last heartbeat across both seats if every occupied seat has been silent for more than 63 seconds. Selection and replacement are one SQLite write. No later phase is eligible.
 
+## Browser caching
+
+The hand-tracking files are about 19 MB. Their folders carry the package version or model checksum, set in vision-assets.mjs, so browsers can keep them for a year without asking again. A new version changes the URL. Built files under /assets work the same way. The page itself is always revalidated. The Node server and the Worker set these headers in server/cache.ts, and public/_headers repeats them for hosts that serve files without running the Worker. Whether Sites applies either is not yet confirmed.
+
+Opening camera setup starts the download at low priority, unless the browser asks to save data. It stops if the response lacks the one-year header, because the camera would then download the same file again.
+
 ## Attack selection
 
 The room chooses a random starting index into the list of comedy attacks. Rounds one and two take consecutive entries. A rematch advances the starting index by two, so the unused third gag opens the next duel. Resuming a turn keeps the assigned attack. From round three onward, Six Seven and Aura Overload alternate. The server sends the attack name and actual damage to both players. Each browser renders its own 2.5-second effect and synthesized audio. Skipping motion or muting sound has no effect on hit resolution.

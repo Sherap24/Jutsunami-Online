@@ -25,6 +25,13 @@ function randomInt(size: number) {
   return Math.floor((crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32) * size)
 }
 
+// A guest picks its own seat token, so repeating a join whose reply was lost
+// returns the same seat instead of finding the room full.
+export const isSeatToken = (token: unknown): token is string =>
+  typeof token === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(token)
+const repeatsJoin = (room: Room, event: Record<string, unknown>) =>
+  event.type === 'join' && isSeatToken(event.token) && room.sessions[1]?.token === event.token
+
 export type RoomRecord = {
   room: Room
   seen: number[]
@@ -263,6 +270,10 @@ export class Rooms {
     const seen = saved?.seen ?? []
     let room = saved?.room
     if (room) {
+      if (repeatsJoin(room, event)) {
+        token = event.token
+        event = { type: 'resume', room: room.state.room, token }
+      }
       const seat = event.type === 'join' ? -1 : room.sessions.findIndex((s) => s?.token === token)
       if (event.type !== 'join' && seat < 0) return { error: 'Invalid seat. Ask for a new invite.' }
       this.rooms.set(room.state.room, room)
@@ -324,10 +335,14 @@ export class Rooms {
       if (found) this.advance(found, now)
       if (!found || found.state.phase === 'left') return fail('Room not found or expired.')
       room = found
-      if (event.type === 'join') {
+      if (event.type === 'join' && !repeatsJoin(room, event)) {
         if (room.sessions[1]) return fail('This room is full.')
         seat = 1
-        room.sessions[1] = { token: crypto.randomUUID(), peer: null, expires: Infinity }
+        room.sessions[1] = {
+          token: isSeatToken(event.token) ? event.token : crypto.randomUUID(),
+          peer: null,
+          expires: Infinity,
+        }
         room.state.players[1] = fighter(name, this.maxHp)
       } else {
         seat = room.sessions[0].token === event.token ? 0 : 1

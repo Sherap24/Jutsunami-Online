@@ -171,3 +171,21 @@ test('at capacity concurrent creates replace only the longest-silent lobbies', a
   assert.equal((await post({ type: 'poll' }, match)).state.phase, 'countdown')
   assert.equal(data.prepare('SELECT count(*) AS n FROM arenas').get()?.n, 100)
 })
+
+test('versioned files are kept for a year and the page is always revalidated', async () => {
+  const { DB } = createEdgeDb()
+  const cached = async (path: string, type: string, status = 200) => {
+    const ASSETS = {
+      fetch: async () => new Response(null, { status, headers: { 'Content-Type': type } }),
+    }
+    const res = await worker.fetch(new Request('https://game.test' + path), { DB, ASSETS })
+    return res.headers.get('cache-control')
+  }
+  const year = 'public, max-age=31536000, immutable'
+  assert.equal(await cached('/vision/wasm-1/a.wasm', 'application/wasm'), year)
+  assert.equal(await cached('/assets/index-abc.js', 'text/javascript'), year)
+  assert.equal(await cached('/', 'text/html'), 'no-cache')
+  // A missing file must not leave the fallback page cached under its name.
+  assert.equal(await cached('/assets/old.js', 'text/html; charset=utf-8'), 'no-cache')
+  assert.equal(await cached('/vision/old.task', 'text/plain', 404), null)
+})
