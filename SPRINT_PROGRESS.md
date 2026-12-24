@@ -38,3 +38,10 @@ Earlier hashes refer to the [original online sprint](https://github.com/Sherap24
 ## Standalone repository
 
 Imported the ten game commits into Sherap24/Jutsunami-Online. The game tree at 88f749b matches the original web directory at 6341bd3. Updated development instructions and all three specialist profiles for the new root. Verified a clean Node 24 install and 31 automated tests. See NEXT_SESSION.md for the current release and pending device checks.
+
+## Solo drills and false-trigger checks
+
+- Practice now has tabs. Rasengan charges in an open palm, follows the hand and is thrown with a fist, using original canvas art. Time trial runs a fixed six-sign chain with splits and separate one-hand and two-hand bests saved on the device. Neither changes the duel, the server or the gesture rules.
+- `tests/nearmiss.test.ts` measures synthetic false activations per minute at 20 and 10 Hz and caps them at today's level. A loosely closed hand still reads as a fist and an open-hand sweep as a palm. Thresholds are unchanged until physical-camera evidence exists.
+- Pinned MediaPipe to 0.10.35 because 1.x sends usage metrics to Google. A production run with a fake camera contacted only localhost.
+- Type checking, production build, 80 Node tests and 30 Chromium scenarios passed with synthetic hands. Real hands, phone frame rates and the new sounds remain unverified.
