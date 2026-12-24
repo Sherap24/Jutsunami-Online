@@ -331,3 +331,33 @@ test('one large wave with small tracking noise on the resting hand does not coun
     assert.equal(frame.activated, null)
   }
 })
+
+test('a battle turn requires a fresh hold regardless of countdown timing', () => {
+  for (let lead = 100; lead <= 1100; lead += 100) {
+    const gate = new TemporalGate()
+    const step = (at: number, turn?: string) =>
+      gate.update([hand()], at, 1, [], undefined, turn).activated
+    for (let at = 1200 - lead; at < 1200; at += 50) step(at)
+    const times = [0, 50, 100, 150, 200, 250, 400, 600]
+    assert.deepEqual(
+      times.filter((t) => step(1200 + t, 'first')),
+      [200],
+      'lead ' + lead,
+    )
+    // A new turn clears both cooldowns even if the previous sign just fired.
+    assert.deepEqual(
+      [0, 100, 200].map((t) => step(1850 + t, 'second')),
+      [null, null, 'palm'],
+    )
+  }
+})
+
+test('battle starts clear partial swaps and still require three fresh samples', () => {
+  const gate = new TemporalGate()
+  for (const [i, dy] of [0.1, 0.1, -0.1, -0.1].entries())
+    gate.update(palms(0.5 + dy, 0.5 - dy), i * 60)
+  const first = gate.update(palms(0.6, 0.4), 240, 1, [], undefined, 'first')
+  assert.equal(first.progress, 0)
+  const step = (at: number) => gate.update([hand()], at, 1, [], undefined, 'second').activated
+  assert.deepEqual([300, 500, 550].map(step), [null, null, 'palm'])
+})

@@ -14,13 +14,21 @@ export type Frame = {
 
 /** Time is the capture timestamp in ms. One gate per camera session. */
 export class TemporalGate {
+  private turn?: string
   private lastAt = -Infinity
   private globalUntil = -Infinity
   private cooldown = new Map<Sign, number>()
   private hold?: { pose: Pose; since: number; count: number }
   private swaps = new Swaps()
 
-  update(hands: Hand[], at: number, aspect = 1, world: Hand[] = [], body?: Body): Frame {
+  update(
+    hands: Hand[],
+    at: number,
+    aspect = 1,
+    world: Hand[] = [],
+    body?: Body,
+    turn?: string,
+  ): Frame {
     const frame: Frame = {
       hands: hands.length,
       candidate: null,
@@ -29,7 +37,13 @@ export class TemporalGate {
       hint: 'Show your whole hand in frame',
     }
     if (!Number.isFinite(at) || at <= this.lastAt) return frame
-    if (at - this.lastAt > 260) {
+    const newTurn = turn !== undefined && turn !== this.turn
+    if (newTurn) {
+      this.turn = turn
+      this.globalUntil = -Infinity
+      this.cooldown.clear()
+    }
+    if (newTurn || at - this.lastAt > 260) {
       this.swaps.reset()
       this.hold = undefined
     }

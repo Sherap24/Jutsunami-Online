@@ -400,3 +400,81 @@ test('production worker runs both real models locally on a blank frame', async (
   }, workerURL!)
   expect(result).toBe('both models ran')
 })
+
+test('held countdown sign registers once within 400 ms in rounds one and two', async ({
+  page,
+  browser,
+}) => {
+  const guest = await browser.newPage()
+  const firstSteps: string[] = []
+  page.on('websocket', (socket) => {
+    if (socket.url().endsWith('/ws'))
+      socket.on('framesent', ({ payload }) => {
+        const event = JSON.parse(String(payload))
+        if (event.type === 'sign' && event.index === 0) firstSteps.push(event.turn)
+      })
+  })
+  await page.context().grantPermissions(['camera'])
+  await syntheticHands(page)
+  await page.goto('/')
+  await button(page, /play a friend/i).click()
+  await page.getByLabel('Player name').fill('Host')
+  await button(page, /enable camera/i).click()
+  await expect(page.getByText(/calibrated!/i)).toBeVisible()
+  const show = async (fingers?: number) =>
+    page.evaluate(
+      (data) => {
+        const channel = new BroadcastChannel('fixtures')
+        channel.postMessage(data)
+        channel.close()
+      },
+      fingers === undefined ? [] : [hand(fingers)],
+    )
+  await show()
+  await button(page, /create room/i).click()
+  await guest.goto((await page.getByLabel('Invite link').inputValue()) + '&sim=1')
+  await guest.getByLabel('Player name').fill('Guest')
+  await button(guest, /join room/i).click()
+  await button(page, /ready up/i).click()
+  await button(guest, /ready up/i).click()
+  for (const round of [1, 2]) {
+    await page.waitForFunction(
+      () => document.querySelector('[data-phase=countdown] .clock')?.textContent === '1',
+    )
+    // Measure on the client clock, independent of Playwright polling latency.
+    const elapsed = await page.evaluate(
+      (poses) =>
+        new Promise<number>((resolve) => {
+          const app = document.querySelector('.app') as HTMLElement
+          const channel = new BroadcastChannel('fixtures')
+          const first = app.querySelector<HTMLElement>('.sequence .current')!.dataset
+            .sign as keyof typeof poses
+          const timer = setTimeout(() => channel.postMessage([poses[first]]), 350)
+          let start: number | undefined
+          const observer = new MutationObserver(() => {
+            if (app.dataset.phase !== 'battle') return
+            start ??= performance.now()
+            if (!app.querySelector('.sequence .done')) return
+            observer.disconnect()
+            clearTimeout(timer)
+            channel.close()
+            resolve(performance.now() - start)
+          })
+          observer.observe(app, { subtree: true, attributes: true, childList: true })
+        }),
+      { palm: hand(), fist: hand(0), peace: hand(2) },
+    )
+    expect.soft(elapsed).toBeLessThanOrEqual(400)
+    await expect(guest.locator('.hp.p0 .lit')).toHaveCount(1)
+    expect(firstSteps).toHaveLength(round)
+    if (round === 1) {
+      await show(0)
+      await expect(page.getByTestId('prompt')).toHaveAttribute('data-sign', 'peace')
+      await show(2)
+      await expect(page.locator('[data-phase=attack]')).toBeVisible()
+      await show()
+    }
+  }
+  expect(new Set(firstSteps).size).toBe(2)
+  await guest.close()
+})

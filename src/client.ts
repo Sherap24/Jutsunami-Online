@@ -137,6 +137,11 @@ export class Duel {
     clearTimeout(this.resend)
     this.resend = window.setTimeout(() => this.flush(), 1100)
   }
+  // Camera frames must follow the same turn as play(), even before React renders.
+  get battleTurn() {
+    const { match } = this.state
+    return match?.phase === 'battle' ? match.turn : undefined
+  }
   play(sign: Sign) {
     const { match, seat, error } = this.state
     if (match?.phase !== 'battle' || this.stopped || error) return

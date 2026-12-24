@@ -215,6 +215,7 @@ function App() {
         },
         controller.signal,
         () => tracking.current,
+        () => duel.current?.battleTurn,
       )
       if (!controller.signal.aborted) setCamera('ready')
     } catch (e) {

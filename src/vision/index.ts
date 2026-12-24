@@ -9,6 +9,7 @@ export async function startCamera(
   onFrame: (frame: Frame) => void,
   signal: AbortSignal,
   tracking: () => Tracking,
+  battleTurn: () => string | undefined,
 ): Promise<void> {
   signal.throwIfAborted()
   if (!navigator.mediaDevices?.getUserMedia) {
@@ -63,10 +64,11 @@ export async function startCamera(
     }
     lastSent = at
     previousTime = video.currentTime
+    const turn = battleTurn()
     try {
       const bitmap = await createImageBitmap(video)
       if (closed) bitmap.close()
-      else worker?.postMessage({ bitmap, at, tracking: tracking() }, [bitmap])
+      else worker?.postMessage({ bitmap, at, turn, tracking: tracking() }, [bitmap])
     } catch {
       fail('Could not read video. Restart your camera.')
     }
@@ -99,7 +101,8 @@ export async function startCamera(
           window.clearTimeout(timeout)
           rejectStart = undefined
           resolve()
-        } else {
+        } else if (data.turn === battleTurn()) {
+          // Ignore a countdown frame still in flight when the battle began.
           onFrame(data.frame)
         }
         // Wait for inference before the next capture. No queue of stale frames.
