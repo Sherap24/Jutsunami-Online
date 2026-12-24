@@ -4,3 +4,9 @@ playwright-report/
 .env*
 public/licenses/*.txt
 !public/licenses/mediapipe.txt
+node_modules/
+dist/
+.sites-runtime/
+.wrangler/
+outputs/
+*.tsbuildinfo

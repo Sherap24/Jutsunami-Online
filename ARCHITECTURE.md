@@ -1,0 +1,23 @@
+# Jutsunami Online architecture
+
+**Browser design.** React and Vite render the client. Local MediaPipe Tasks Vision in a worker feeds geometric evidence and temporal decisions. Local builds use Node and ws. The hosted build uses the same game logic in a Worker backed by D1. Only aliases, room/session controls, time sync and discrete sign events cross the socket. No camera frames, recordings, landmarks or microphone. Never trust client-reported damage, clocks or winners. A modified client can still forge individual signs. Use with friends.
+
+## Room contract
+
+The [public friend playtest](PLAYTEST.md) uses ten-character invites. The client checks room availability before camera access. HTTPS requests load one room snapshot and commit by revision. A stale writer retries the latest state. Clients ignore old revisions. Heartbeats and deadlines advance on requests. A new release can reuse existing records.
+
+In the Node version, a six-character random invitation selects one of up to 1,000 ephemeral two-seat rooms. The invite grants the second seat. Only a private random token returned to its owner can recover a seat. Clients use sessionStorage. The socket checks origin host, payload size, rate and heartbeat. Restarting the process drops all rooms.
+
+Both ready votes issue a new turn with a server deadline. The server accepts only the next index, turn and sign during battle. Six Seven also accepts peace, fist, peace. One synchronous transition to attack closes the race and deducts 34 or 50 HP (clamped). Server arrival order breaks ties. RTT can affect fairness. After 2.5 s, show results or start another countdown. Both votes reset the match. A disconnect gives 45 s to resume, replaying interrupted combos with a new turn, retaining committed hits. Leave or 30 min idle closes the room.
+
+## Attack selection
+
+The room chooses a random starting index into the list of comedy attacks. Rounds one and two take consecutive entries. A rematch advances the starting index by two, so the unused third gag opens the next duel. Resuming a turn keeps the assigned attack. From round three onward, Six Seven and Aura Overload alternate. The server sends the attack name and actual damage to both players. Each browser renders its own 2.5-second effect and synthesized audio. Skipping motion or muting sound has no effect on hit resolution.
+
+## Local perception
+
+Mirrored preview, unmirrored inference. Only one frame in flight at up to 20 Hz. A dedicated worker runs the MediaPipe hand landmarker on up to two hands. Finger extension combines scale-normalized reach with straightness. Sign fit needs 0.72 and a 0.08 margin. Unknown, clipped and ambiguous hands break holds. Require 200 ms and three samples, then 240 ms global and 900 ms per-sign cooldowns. These checks measure rule fit.
+
+Six Seven follows wrists ordered by screen position. With two hand detections it checks for at least two unfolded fingers per hand using local 3D joints. During a Six Seven prompt only, if the model loses a hand, a local Pose Landmarker Lite can supply two visible wrists from raised, uncrossed forearms. The fallback cannot verify hidden fingers. A visible fist blocks the motion and the one-hand peace, fist, peace alternative stays available. Pose inference is optional at runtime. A model startup failure leaves hand tracking available.
+
+The swap tracker keeps the stronger of two nearby observations. A 4% vertical gap can establish the higher side. Two opposed changes 80–1600 ms apart are required. Each crossing needs combined travel of 9% of image height and individual movement calibrated to 2.5–4% from the first held palm. Each wrist contributes at least 18% of the total change. A larger opposed swing also works when resting heights differ. Brief missing observations preserve progress for up to 180 ms. Only TemporalGate emits a sign. See [comparison and limitations](SIX_SEVEN.md).

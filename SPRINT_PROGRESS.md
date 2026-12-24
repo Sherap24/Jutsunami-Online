@@ -1,0 +1,40 @@
+# Sprint checkpoints
+
+Earlier hashes refer to the [original online sprint](https://github.com/Sherap24/Jutsunami/tree/6341bd3d80862575f7cecb452e370761db7f04a2). Desktop checks are historical. See [the current handoff](NEXT_SESSION.md) for this standalone project.
+
+- Audited main e0d4b55, both unmerged branches and existing assets. Created codex/jutsunami-online-v1. Python 3.12.14, MediaPipe 0.10.21, pytest 9.2.0: 162 passed. Compilation and Ruff 0.16.10 passed. Includes blank-frame tracking, no physical webcam. Bootstrapped pinned local model download and browser package.
+
+- Server checkpoint. TypeScript passed and all eight server tests passed, including simultaneous finish, replay, reconnect, rematch and real socket transport.
+
+- Vision checkpoint. 17/17 Node tests passed (9 synthetic vision cases) and strict TS passed. Isolated production worker smoke in headless Chromium with fake camera and software WebGL loaded in 1.54 s and processed 47 no-hand frames in the next 3 s. Synthetic two-hand gate alone averaged ~10 µs/update over 100k iterations on Node 24.22.3. Existing effect-covered docs/media/demo.mp4 yielded no activations in a local playback experiment (311 samples, 25 with hands). It shows other moves and is unsuitable for accuracy estimates. Physical testing remains essential.
+
+- Playable client. Production build and 2 Chromium Playwright tests passed (44.6 s total). Independent 1440×900 and 390×844 contexts used dev-only sign keys over real WebSockets, traded four hits, refreshed and resumed, agreed on Zora winning 66–0 and rematched at 100–100. Separate fake-device test denied then granted access, loaded the worker and checked video only. Reviewed home, setup, lobby, fight and results captures. Fixed narrow-screen composition, camera cleanup on closed rooms and build proxy support.
+
+- Release candidate. Added palm-scale calibration, shared one-hand fallback in practice, a standalone duel demo, celebration effects, clearer attack titles and camera feedback. Clean web-only install, model checksum, production build and 18 Node tests (10 vision and 8 multiplayer) passed. npm audit --omit=dev reported zero known vulnerabilities. The build emits non-fatal Lucide “use client” directive warnings.
+- Five Playwright checks passed on Chromium 156 with two independent browser contexts. Production denied then granted fake camera access, loaded the real model, ignored dev mode and released the stream on exit. Dev tests covered a complete four-round match, resume, scorecard export, rematch, settings, practice, invalid-room cleanup and a second duel driven by synthetic landmarks in both workers through a Six Seven KO. The latter replaces detector output, preserving temporal gates, client logic and server. No physical-camera claim.
+- Rechecked Python after integration (162 passed, compilation and Ruff passed). The production process served HTML, application/wasm and a 100 HP WebSocket room on port 3000. A Cloud preview is owner-only. No public deployment or continuation task.
+
+## 1v1 follow-up
+
+- Decoupled Six Seven from the front-facing static palm test. Added a repeatable drill, animated palm-up cue and three-stage progress feedback. Build, 20 Node tests and two targeted Playwright tests passed, including a synthetic cupped-palm knockout. Physical verification pending.
+- Added Alien Pickup, Touch Grass and Talent Show with custom art, synthesized sounds, readable captions and shared server selection. The new Watch demo selector previews all five moves. Kept the fox and tiger, solo drill, rematches, 34/50 damage and local-only video. Synchronized 2v2 stays on the roadmap.
+- Production build and type checking passed. Node passed 21 tests. Playwright passed six scenarios including synchronized desktop and mobile hits, a new rematch opener, mobile caption bounds, and a synthetic palm-up knockout. Reviewed screenshots and enlarged phone captions. Python 3.12.14 passed 162 pytest cases, compileall and Ruff. Both WebSocket seats on the updated private server agreed on Touch Grass at 100 HP. Real webcam, actual phones and internet playtests remain outstanding.
+
+## Six Seven detector comparison
+
+- Reviewed other implementations and compared 292f6fa with 67 Duels on identical motion traces. See [SIX_SEVEN.md](SIX_SEVEN.md). Added a smaller swap threshold, a check for differently positioned arms and a local pose fallback only during the gesture. The one-hand alternative stays available. Node 24 passed 26 tests, including 144 compact, rapid and intermittent regressions. Both real MediaPipe tasks started together on the private preview after fixing module caching.
+- Chromium 156 passed all eight scenarios across runs. Five passed initially. After correcting the async detector fixture, loader URL and restarting the test servers with the rebuilt assets, all four targeted checks passed, including the synthetic KO, pose-only drill and both real models on blank input. Type checking, production build and formatting passed. Python 3.12.14 passed 162 tests, compileall and Ruff. No physical camera data was used.
+
+## Main orchestrator and specialist threads
+
+- The main conversation coordinates vision, duel and QA. All three returned read-only handoffs. Project-scoped profiles live under .codex/agents/ and the routing rules are in AGENTS.md. The profiles were checked as TOML and linked from the project instructions. The 26 web tests passed. No gameplay changes.
+
+## Hosted friend playtest and motion follow-up
+
+- Published the owner-approved public link using Sites, with a Worker and D1. Version 3 is live. Checked availability before camera setup, two-seat isolation, replay safety, concurrent finish, match recovery and bounded admission. See [the playtest and scaling notes](PLAYTEST.md).
+- Live verification used two disposable seats. The API script completed three rounds, a contested finish, KO, rematch and leave. A second run using the client HttpTransport confirmed invite availability, both ready votes and a synchronized 66–100 score. The published Practice and Play a Friend menus opened in Chrome without login.
+- Reduced the Six Seven crossing threshold to 9% and eased calibration and uneven-height requirements. Added a minimum contribution per hand after independent QA caught one-arm noise. All 31 Node tests passed. Both builds and type checks passed. Eight local Chromium scenarios passed, followed by four targeted passes after the final guard. Python passed 162 tests, compileall and Ruff. Physical device accuracy and high-load public capacity remain unverified.
+
+## Standalone repository
+
+Imported the ten game commits into Sherap24/Jutsunami-Online. The game tree at 88f749b matches the original web directory at 6341bd3. Updated development instructions and all three specialist profiles for the new root. Verified a clean Node 24 install and 31 automated tests. See NEXT_SESSION.md for the current release and pending device checks.

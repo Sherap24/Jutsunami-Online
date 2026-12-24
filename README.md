@@ -6,12 +6,15 @@ Two players race through the same hand signs. No accounts, microphone, public ch
 
 Choose **Watch demo** to preview all five hits without enabling the camera. **Alien Pickup** scans and returns an earthling. **Touch Grass** catches a rare gamer outdoors. In **Talent Show**, one judge loves you unconditionally. Both players see the same two comedy hits in the opening rounds, then Six Seven and Aura Overload if the duel lasts that long. The next rematch opens with the unused gag.
 
+## Continuing development
+
+Start with [NEXT_SESSION.md](NEXT_SESSION.md) for the live release, verification steps and priorities. See [product](PRODUCT.md), [architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md) and [agent instructions](AGENTS.md).
+
 ## Run locally
 
 Use Node 24 LTS (minimum 22.12) with npm. From the repository root run these commands.
 
 ```sh
-cd web
 npm ci
 npm run dev
 ```
@@ -50,7 +53,7 @@ npm run build
 npm start
 ```
 
-Keep the working directory at web/ and include server/, shared.ts, dist/ and runtime npm dependencies. The production process uses tsx. Run one persistent Node instance with a TLS reverse proxy forwarding HTTP and WebSocket upgrades at /ws. Preserve the original Host and Origin. Use a root domain or subdomain, no path prefix. Static-only hosting cannot run battles. A small always-on Node host is sufficient for a pilot. A Render web service with WebSocket support or an existing private machine behind Caddy are options. Check current plan, sleep behavior, egress and TLS before choosing. Do not assume a free tier will stay awake.
+Keep the working directory at the repository root and include server/, shared.ts, dist/ and runtime npm dependencies. The production process uses tsx. Run one persistent Node instance with a TLS reverse proxy forwarding HTTP and WebSocket upgrades at /ws. Preserve the original Host and Origin. Use a root domain or subdomain, no path prefix. Static-only hosting cannot run battles. A small always-on Node host is sufficient for a pilot. A Render web service with WebSocket support or an existing private machine behind Caddy are options. Check current plan, sleep behavior, egress and TLS before choosing. Do not assume a free tier will stay awake.
 
 | Variable | Default | Purpose |
 |---|---|---|

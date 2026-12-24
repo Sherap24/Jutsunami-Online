@@ -26,6 +26,6 @@ New rooms are limited to 12 attempts per minute per rotating hashed IP bucket wi
 
 ## Release and verification
 
-Use Node 24 in web/. Run `npm ci`, `npm test` and `npm run e2e` for the local WebSocket edition. Run `npm run build:site` last for Sites. Use a clean build directory for a release. Include the source manifest, dist/client, dist/server, dist/.openai and the drizzle migrations with their journal. Keep the Sites source repository separate from the GitHub sprint branch. The tracked project ID identifies this game and grants no write access.
+Use Node 24 in the repository root. Run `npm ci`, `npm test` and `npm run e2e` for the local WebSocket edition. Run `npm run build:site` last for Sites. Use a clean build directory for a release. Include the source manifest, dist/client, dist/server, dist/.openai and the drizzle migrations with their journal. Keep the Sites source repository separate from the GitHub development repository. The tracked project ID identifies this game and grants no write access.
 
 For one disposable match on an authorized origin run `node scripts/duel-smoke.mjs https://jutsunami-online.effervescentfacet8.chatgpt.site`. This creates two synthetic seats and checks joining, rejecting an invalid token, simultaneous finishes, KO, rematch and leave. It does not test camera accuracy or run a load test. Before a larger release, test two physical webcams, real phones, background-tab recovery, cold model downloads and cross-region play.

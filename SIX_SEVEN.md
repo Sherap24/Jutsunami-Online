@@ -33,7 +33,7 @@ The last three rows should stay at zero. Two uneven-height runs still missed. Th
 
 ### Reproduction details
 
-Use Node 24, the upturned hand fixture in tests/hand.ts, and fresh detectors per run. The compact, fast and intermittent cases are regression tests in tests/vision.test.ts. Run `npm test` from web/.
+Use Node 24, the upturned hand fixture in tests/hand.ts, and fresh detectors per run. The compact, fast and intermittent cases are regression tests in tests/vision.test.ts. Run `npm test` from the repository root.
 
 - For each combination of a 50, 67, 83 or 100 ms sample interval and phase index 0–11, sample from t = 0 through 1.8 periods.
 - Set d = amplitude × cos(2π × (t / period + phase / 12)). Use left position (.3, .5 + d) and right (.7, .5 − d). Feed these positions to RepCounter and their upturned fixtures to each gate at 4:3 aspect ratio. The right fixture is mirrored.
