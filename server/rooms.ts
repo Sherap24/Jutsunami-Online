@@ -12,7 +12,12 @@ type Room = {
   opener: number
 }
 const IDLE = 30 * 60_000
+const OFFLINE = 18_000
 const RECONNECT = 45_000
+const LOBBY_RECONNECT = 10 * 60_000
+const reconnectWindow = (phase: Match['phase']) => (phase === 'lobby' ? LOBBY_RECONNECT : RECONNECT)
+export const silenceLimit = (phase: Match['phase']) => OFFLINE + reconnectWindow(phase)
+export const LOBBY_REPLACEMENT_DELAY = OFFLINE + RECONNECT
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
 // Web Crypto works in Node and in the hosted worker.
@@ -198,7 +203,7 @@ export class Rooms {
     const { room, seat } = active
     const session = room.sessions[seat]!
     session.peer = null
-    session.expires = now + RECONNECT
+    session.expires = now + reconnectWindow(room.state.phase)
     const player = room.state.players[seat]!
     player.online = false
     player.ready = false
@@ -270,7 +275,7 @@ export class Rooms {
       // Rehydrate both Infinity deadlines (encoded as null) before pausing.
       room.sessions.forEach((s, index) => {
         if (!s?.peer) return
-        const timeout = seen[index] + 18000
+        const timeout = seen[index] + OFFLINE
         if (now >= timeout) this.disconnect(s.peer, timeout)
       })
       this.advance(room, now)

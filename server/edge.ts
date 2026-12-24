@@ -1,5 +1,5 @@
 import { readSigns } from '../shared'
-import { Rooms, type RoomRecord } from './rooms'
+import { Rooms, type RoomRecord, silenceLimit, LOBBY_REPLACEMENT_DELAY } from './rooms'
 
 interface Statement {
   bind(...args: (number | string)[]): Omit<Statement, 'bind'>
@@ -10,6 +10,7 @@ interface Database {
   prepare(sql: string): Pick<Statement, 'bind'>
 }
 type Env = { DB: Database; ASSETS?: { fetch(request: Request): Promise<Response> } }
+const CAPACITY = 100
 type Row = { revision: number; snapshot: string }
 
 const json = (value: unknown, status = 200) =>
@@ -114,7 +115,8 @@ async function handle(req: Request, db: Database) {
     const saved: RoomRecord | null = row ? JSON.parse(row.snapshot) : null
     if (type === 'check' && saved) {
       if (saved.room.sessions[1]) return failure('This room is full.', 409)
-      if (saved.seen[0] + 63000 <= now) return failure('Room not found or expired.', 404)
+      if (saved.seen[0] + silenceLimit(saved.room.state.phase) <= now)
+        return failure('Room not found or expired.', 404)
       return json({ available: true })
     }
     const outcome = new Rooms(100, 10).request(saved, event, input.token ?? event.token, now)
@@ -125,7 +127,11 @@ async function handle(req: Request, db: Database) {
       )
     const { room } = outcome.record
     const snapshot = JSON.stringify(outcome.record)
-    const expiry = Math.min(room.idleUntil, Math.max(...outcome.record.seen) + 63000)
+    // The room closes when the first seat expires, even if its rival keeps polling.
+    const expiry = Math.min(
+      room.idleUntil,
+      Math.min(...outcome.record.seen) + silenceLimit(room.state.phase),
+    )
     let version = row?.revision ?? 0
     // Compare-and-swap makes racing players retry against the winner's
     // committed state. A normal poll is just one indexed read.
@@ -134,10 +140,36 @@ async function handle(req: Request, db: Database) {
       if (!row) {
         changed = await db
           .prepare(
-            'INSERT OR IGNORE INTO arenas(code,revision,expiry,snapshot) SELECT ?,1,?,? WHERE (SELECT COUNT(*) FROM arenas WHERE expiry>?)<100',
+            'INSERT OR IGNORE INTO arenas(code,revision,expiry,snapshot) SELECT ?,1,?,? WHERE (SELECT COUNT(*) FROM arenas WHERE expiry>?)<?',
           )
-          .bind(room.state.room, expiry, snapshot, now)
+          .bind(room.state.room, expiry, snapshot, now, CAPACITY)
           .run()
+        if (!changed.meta.changes) {
+          // Recheck capacity and choose the victim inside the same write. A
+          // concurrent heartbeat, match start or create cannot race the selection.
+          changed = await db
+            .prepare(
+              `UPDATE OR IGNORE arenas SET code=?, revision=1, expiry=?, snapshot=?
+              WHERE (SELECT COUNT(*) FROM arenas WHERE expiry>?)=?
+                AND code=(
+                  SELECT a.code FROM arenas a, json_each(a.snapshot, '$.seen') seat
+                  WHERE a.expiry>? AND json_extract(a.snapshot, '$.room.state.phase')='lobby'
+                  GROUP BY a.code
+                  HAVING MAX(seat.value) < ?
+                  ORDER BY MAX(seat.value), a.code LIMIT 1
+                )`,
+            )
+            .bind(
+              room.state.room,
+              expiry,
+              snapshot,
+              now,
+              CAPACITY,
+              now,
+              now - LOBBY_REPLACEMENT_DELAY,
+            )
+            .run()
+        }
         if (!changed.meta.changes)
           return failure('All arenas are busy. Please try again later.', 429)
       } else if (room.state.phase === 'left') {

@@ -3,7 +3,7 @@ import type { Match, Seat, Fighter, Sign } from '../shared'
 import { CutawayScene } from './Cutaways'
 import { Streaks } from './Streaks'
 import { impact, chime, fanfare } from './audio'
-import { Check, Copy, Download, RotateCcw, UserPlus, Crown } from 'lucide-react'
+import { Check, Copy, Download, RotateCcw, UserPlus, Crown, Share2 } from 'lucide-react'
 import { invite } from './client'
 import { alternative, cutaways } from '../shared'
 import { Sequence, tips, labels } from './signs'
@@ -15,6 +15,15 @@ type Props = { match: Match; seat: Seat }
 function Invite({ room }: { room: string }) {
   const input = useRef<HTMLInputElement>(null)
   const [label, set] = useState('Copy link')
+  async function share() {
+    try {
+      await navigator.share({ url: invite(room) })
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return
+      input.current?.select()
+      set('Select & copy')
+    }
+  }
   async function copy() {
     input.current?.select()
     try {
@@ -38,6 +47,11 @@ function Invite({ room }: { room: string }) {
         {label === 'Copied!' ? <Check /> : <Copy />}
         {label}
       </button>
+      {typeof navigator.share === 'function' && (
+        <button onClick={share}>
+          <Share2 /> Share
+        </button>
+      )}
     </div>
   )
 }

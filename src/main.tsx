@@ -445,7 +445,7 @@ function App() {
               {!calibrated
                 ? 'Hold up one open palm to calibrate. Use either hand.'
                 : resume
-                  ? 'Seat saved. Rejoin before the 45-second timeout.'
+                  ? 'Rejoin soon. You have up to 10 minutes in the lobby or 45 seconds after the countdown starts.'
                   : 'Calibrated! Try any sign or jump in.'}
             </p>
             <div className="lessons">

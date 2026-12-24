@@ -478,3 +478,39 @@ test('held countdown sign registers once within 400 ms in rounds one and two', a
   expect(new Set(firstSteps).size).toBe(2)
   await guest.close()
 })
+
+test('invite offers native sharing when supported and keeps copy after cancellation', async ({
+  page,
+}) => {
+  await page.setViewportSize(mobile)
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('disableShare')) {
+      Object.defineProperty(navigator, 'share', { value: undefined })
+      return
+    }
+    Object.defineProperty(navigator, 'share', {
+      value: async (data: ShareData) => {
+        document.body.dataset.shared = data.url
+        throw new DOMException('Cancelled', 'AbortError')
+      },
+    })
+  })
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto('/?sim=1')
+  await button(page, /play a friend/i).click()
+  await page.getByLabel('Player name').fill('Host')
+  await button(page, /create room/i).click()
+  const link = await page.getByLabel('Invite link').inputValue()
+  await expect(button(page, /^share$/i)).toBeVisible()
+  await button(page, /^share$/i).click()
+  await expect(page.locator('body')).toHaveAttribute('data-shared', link)
+  await expect(button(page, /copy link/i)).toBeVisible()
+  expect(errors).toEqual([])
+  await page.evaluate(() => sessionStorage.setItem('disableShare', 'true'))
+  await page.reload()
+  await expect(page.getByText(/10 minutes.*45 seconds/)).toBeVisible()
+  await button(page, /resume duel/i).click()
+  await expect(button(page, /copy link/i)).toBeVisible()
+  await expect(button(page, /^share$/i)).toHaveCount(0)
+})

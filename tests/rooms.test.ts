@@ -286,3 +286,34 @@ test('ordered batches skip acknowledged steps, reject gaps and cannot replay hit
   assert.equal(a.state.players[0]?.progress, 0)
   assert.equal(b.state.players[1]?.hp, 66)
 })
+
+test('socket lobby seats survive five minutes away and expire at ten minutes', () => {
+  const rooms = new Rooms()
+  const host = peer(),
+    guest = peer()
+  rooms.receive(host.send, { type: 'create', name: 'Host' }, 0)
+  const room = host.state.room
+  rooms.disconnect(host.send, 100)
+  rooms.receive(guest.send, { type: 'join', room, name: 'Guest' }, 300100)
+  assert.equal(guest.state?.phase, 'lobby')
+  rooms.receive(host.send, { type: 'resume', room, token: host.token }, 300101)
+  assert.equal(host.state.players[0]?.online, true)
+  assert.equal(host.state.players[0]?.name, 'Host')
+  rooms.disconnect(guest.send, 300102)
+  rooms.receive(guest.send, { type: 'resume', room, token: guest.token }, 900101)
+  for (const player of [host, guest])
+    rooms.receive(player.send, { type: 'ready', value: true }, 900102)
+  rooms.tick(903102)
+  assert.equal(host.state.phase, 'battle')
+  rooms.disconnect(host.send, 903103)
+  rooms.tick(948102)
+  assert.equal(guest.state.phase, 'paused')
+  rooms.tick(948103)
+  assert.equal(guest.state.phase, 'left')
+
+  rooms.receive(host.send, { type: 'create', name: 'Host' }, 1000000)
+  const expired = host.state.room
+  rooms.disconnect(host.send, 1000001)
+  rooms.receive(guest.send, { type: 'join', room: expired, name: 'Guest' }, 1600001)
+  assert.equal(guest.last?.type, 'error')
+})
