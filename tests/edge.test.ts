@@ -1,20 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { DatabaseSync } from 'node:sqlite'
-import { readFileSync } from 'node:fs'
+import { createEdgeDb } from './edge-db'
 import worker from '../server/edge'
 
 function simulation() {
-  const data = new DatabaseSync(':memory:')
-  data.exec(readFileSync('drizzle/0000_playtest.sql', 'utf8'))
-  const DB = {
-    prepare: (sql: string) => ({
-      bind: (...args: (number | string)[]) => ({
-        first: async <T>() => (data.prepare(sql).get(...args) ?? null) as T | null,
-        run: async () => ({ meta: { changes: Number(data.prepare(sql).run(...args).changes) } }),
-      }),
-    }),
-  }
+  const { DB, data } = createEdgeDb()
   let calls = 0
   async function post(event: object, player?: { room: string; token: string }, version?: number) {
     const res = await worker.fetch(
