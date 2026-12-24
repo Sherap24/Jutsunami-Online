@@ -84,3 +84,49 @@ for (const transport of ['ws', 'http']) {
     })
   }
 }
+
+test('HTTP sign survives a 14 second dropout without closing the duel', async ({
+  page,
+  browser,
+}) => {
+  let until = 0
+  let attempts = 0
+  let delivered = 0
+  await page.route('**/api/duel', (route) => {
+    const sign = route.request().postDataJSON().event.type === 'sign'
+    if (sign && !until) until = Date.now() + 14000
+    if (Date.now() < until) {
+      if (sign) attempts++
+      return route.abort()
+    }
+    if (sign) delivered++
+    return route.continue()
+  })
+  const guest = await browser.newPage()
+  await page.goto('http://127.0.0.1:4175/?sim=1')
+  await page.getByRole('button', { name: /play a friend/i }).click()
+  await page.getByLabel('Player name').fill('Host')
+  await page.getByRole('button', { name: /create room/i }).click()
+  const invite = await page.getByLabel('Invite link').inputValue()
+  const joined = Date.now()
+  await guest.goto(invite + '&sim=1')
+  await guest.getByLabel('Player name').fill('Guest')
+  await guest.getByRole('button', { name: /join room/i }).click()
+  for (const p of [page, guest]) await p.getByRole('button', { name: /ready up/i }).click()
+  await expect(page.locator('[data-phase=battle]')).toBeVisible()
+  // Start immediately after a persisted heartbeat so the seat stays inside its 18s window.
+  await wait(Math.max(0, joined + 5100 - Date.now()))
+  await page.waitForResponse(
+    (res) => res.url().endsWith('/api/duel') && res.request().postDataJSON().event.type === 'poll',
+  )
+  await page.keyboard.press('1')
+  await expect(page.locator('.status')).toHaveText('Reconnecting…')
+  await expect(guest.locator('.hp.p0 .lit')).toHaveCount(1, { timeout: 18000 })
+  expect(attempts).toBeGreaterThan(10)
+  expect(delivered).toBe(1)
+  await expect(page.getByTestId('prompt')).toHaveAttribute('data-sign', 'fist')
+  await page.keyboard.press('2')
+  await page.keyboard.press('3')
+  for (const p of [page, guest]) await expect(p.getByTestId('hp-1')).toHaveText('66 HP')
+  await guest.close()
+})
