@@ -740,3 +740,12 @@ test.describe('camera recovery', () => {
     await guest.close()
   })
 })
+
+test('production Settings shows the build ID', async ({ page }) => {
+  await page.goto('http://127.0.0.1:4174/')
+  await button(page, /settings/i).click()
+  const id = page.locator('dialog .buildId')
+  await expect(id).toHaveText(/^Build .{1,12}$/, { useInnerText: true })
+  if (process.env.BUILD_ID?.trim())
+    await expect(id).toHaveText('Build ' + process.env.BUILD_ID.trim().slice(0, 12))
+})

@@ -594,6 +594,9 @@ function App() {
           <button className="cta" onClick={close}>
             {modal === 'help' ? 'Got it' : 'Done'}
           </button>
+          {modal === 'settings' && (
+            <small className="buildId">Build {import.meta.env.BUILD_ID}</small>
+          )}
         </section>
       </dialog>
     </div>
