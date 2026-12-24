@@ -263,7 +263,7 @@ export function Arena({ match: m, seat, offset }: { match: Match; seat: Seat; of
   )
 }
 
-function swapHint(alt: number) {
+export function swapHint(alt: number) {
   return (
     'Palms up • Swap twice or ' +
     alternative

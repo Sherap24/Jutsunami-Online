@@ -21,6 +21,7 @@ import {
 import { type Sign, signs, alternative } from '../shared'
 import { Home, Tutorial, Demo } from './Home'
 import { DrillTabs, type Drill } from './DrillTabs'
+import { Trial, useTrial } from './Trial'
 import { Arena, Practice, Lobby, Results } from './Combat'
 import { Rasengan } from './Rasengan'
 import { Duel, initial, tokenFor } from './client'
@@ -141,6 +142,8 @@ function App() {
   const [drill, setDrill] = useState<Drill>('combos')
   const drill67 = solo && drill === '67'
   const rasengan = mode === 'practice' && drill === 'rasengan'
+  const onTrial = mode === 'practice' && drill === 'trial'
+  const trial = useTrial(onTrial, camera !== 'ready' ? 'camera' : modal ? 'menu' : undefined)
   const combo: Sign[] = drill67 ? sixOnly : drills[round % drills.length]
   const tracking = useRef<Tracking>('hands')
   const video = useRef<HTMLVideoElement>(null)
@@ -187,6 +190,8 @@ function App() {
       }
     } else if (rasengan) {
       if (sim) cast.current(sign)
+    } else if (onTrial) {
+      trial.play(sign)
     } else if (mode === 'practice') {
       const fallback = combo[index] === '67' && sign === alternative[alt]
       if (fallback && alt + 1 < alternative.length) {
@@ -229,7 +234,7 @@ function App() {
         },
         controller.signal,
         () => tracking.current,
-        () => duel.current?.battleTurn,
+        () => trial.turn() ?? duel.current?.battleTurn,
         () => setCamera('loading'),
       )
     } catch (e) {
@@ -280,8 +285,9 @@ function App() {
     sound(mute)
     if (mute) chime()
   }
-  const expected =
-    mode === 'practice'
+  const expected = onTrial
+    ? trial.expected
+    : mode === 'practice'
       ? rasengan
         ? undefined
         : combo[index]
@@ -294,6 +300,7 @@ function App() {
     : guide
       ? 'motion'
       : (setup && lesson === '67') ||
+          onTrial ||
           (mode === 'practice' && combo.includes('67')) ||
           match?.sequence.includes('67')
         ? 'warm'
@@ -525,6 +532,7 @@ function App() {
                 cast={cast}
               />
             )}
+            {drill === 'trial' && <Trial trial={trial} />}
           </div>
         )}
         {inRoom &&
