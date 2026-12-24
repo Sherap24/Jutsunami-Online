@@ -505,6 +505,12 @@ dialog h2 {
   top: 15px;
   z-index: 1;
 }
+dialog .buildId {
+  font: 14px monospace;
+  letter-spacing: normal;
+  text-align: center;
+  text-transform: none;
+}
 dialog label {
   display: flex;
   justify-content: space-between;

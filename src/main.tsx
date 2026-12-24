@@ -128,7 +128,7 @@ function App() {
   const [mute, setMute] = useState(localStorage.getItem('mute') === 'true')
   const [reduced, setReduced] = useState(localStorage.getItem('motion') === 'true' || media.matches)
   const [shake, setShake] = useState(localStorage.getItem('shake') !== 'false')
-  const [camera, setCamera] = useState<'off' | 'loading' | 'ready' | 'failed'>(
+  const [camera, setCamera] = useState<'off' | 'loading' | 'downloading' | 'ready' | 'failed'>(
     sim ? 'ready' : 'off',
   )
   const [problem, setProblem] = useState('')
@@ -235,7 +235,7 @@ function App() {
         controller.signal,
         () => tracking.current,
         () => trial.turn() ?? duel.current?.battleTurn,
-        () => setCamera('loading'),
+        setCamera,
       )
     } catch (e) {
       if (controller.signal.aborted) return
@@ -316,7 +316,11 @@ function App() {
     mode !== 'home' &&
     !checkingInvite &&
     !ended &&
-    (setup || mode === 'practice' || onlineBattle || camera === 'failed')
+    (setup ||
+      mode === 'practice' ||
+      onlineBattle ||
+      camera === 'failed' ||
+      camera === 'downloading')
   return (
     <div
       className={
@@ -403,6 +407,7 @@ function App() {
                 <p>Frame your shoulders and hands</p>
               </div>
             )}
+            {camera === 'downloading' && <div className="camInfo">Downloading hand tracking…</div>}
             {camera === 'loading' && <div className="camInfo">Starting camera…</div>}
             {sim && (
               <div className="camInfo">
@@ -622,6 +627,9 @@ function App() {
           <button className="cta" onClick={close}>
             {modal === 'help' ? 'Got it' : 'Done'}
           </button>
+          {modal === 'settings' && (
+            <small className="buildId">Build {import.meta.env.BUILD_ID}</small>
+          )}
         </section>
       </dialog>
     </div>
