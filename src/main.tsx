@@ -22,6 +22,7 @@ import { type Sign, signs, alternative } from '../shared'
 import { Home, Tutorial, Demo } from './Home'
 import { DrillTabs, type Drill } from './DrillTabs'
 import { Arena, Practice, Lobby, Results } from './Combat'
+import { Rasengan } from './Rasengan'
 import { Duel, initial, tokenFor } from './client'
 import { Hand, labels, tips } from './signs'
 import { chime, sound } from './audio'
@@ -139,6 +140,7 @@ function App() {
   const [alt, setAlt] = useState(0)
   const [drill, setDrill] = useState<Drill>('combos')
   const drill67 = solo && drill === '67'
+  const rasengan = mode === 'practice' && drill === 'rasengan'
   const combo: Sign[] = drill67 ? sixOnly : drills[round % drills.length]
   const tracking = useRef<Tracking>('hands')
   const video = useRef<HTMLVideoElement>(null)
@@ -146,6 +148,7 @@ function App() {
   const duel = useRef<Duel | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const activate = useRef((_: Sign) => {})
+  const cast = useRef((_: Sign) => {})
   const resume = Boolean(room && tokenFor(room))
   const inRoom = mode === 'online'
   const setup = mode === 'setup'
@@ -182,6 +185,8 @@ function App() {
         chime()
         setLearned([...learned, sign])
       }
+    } else if (rasengan) {
+      if (sim) cast.current(sign)
     } else if (mode === 'practice') {
       const fallback = combo[index] === '67' && sign === alternative[alt]
       if (fallback && alt + 1 < alternative.length) {
@@ -277,18 +282,22 @@ function App() {
   }
   const expected =
     mode === 'practice'
-      ? combo[index]
+      ? rasengan
+        ? undefined
+        : combo[index]
       : match?.phase === 'battle'
         ? match.sequence[match.players[seat]!.progress]
         : undefined
   const guide = expected === '67' || (setup && lesson === '67' && calibrated)
-  tracking.current = guide
-    ? 'motion'
-    : (setup && lesson === '67') ||
-        (mode === 'practice' && combo.includes('67')) ||
-        match?.sequence.includes('67')
-      ? 'warm'
-      : 'hands'
+  tracking.current = rasengan
+    ? 'palm'
+    : guide
+      ? 'motion'
+      : (setup && lesson === '67') ||
+          (mode === 'practice' && combo.includes('67')) ||
+          match?.sequence.includes('67')
+        ? 'warm'
+        : 'hands'
   const hint =
     guide && frame && frame.hands === 1 && !frame.candidate
       ? 'Show both hands, palms up'
@@ -506,6 +515,15 @@ function App() {
             />
             {(drill === 'combos' || drill === '67') && (
               <Practice combo={combo} index={index} round={round + 1} alt={alt} drill67={drill67} />
+            )}
+            {drill === 'rasengan' && (
+              <Rasengan
+                frame={frame}
+                video={video}
+                reduced={reduced}
+                paused={!!modal}
+                cast={cast}
+              />
             )}
           </div>
         )}

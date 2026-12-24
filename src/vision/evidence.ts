@@ -68,6 +68,14 @@ export function evaluate(hand: Hand, aspect: number): Evidence | null {
   }
 }
 
+/** One point to draw at, or nothing unless exactly one hand is usable. */
+export function palmPoint(hands: readonly Hand[], aspect: number) {
+  const usable = hands.map((hand) => evaluate(hand, aspect)).filter((hand) => hand !== null)
+  if (usable.length !== 1) return undefined
+  const [{ x, y, scale }] = usable
+  return { x, y, size: scale }
+}
+
 export type Palm = { x: number; y: number; open: boolean }
 
 /**
