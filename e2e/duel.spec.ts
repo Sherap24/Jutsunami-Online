@@ -319,9 +319,9 @@ test('synthetic landmarks drive both workers through a full duel, including the 
   for (const player of [page, rival])
     await expect(player.getByTestId('winner')).toContainText('Fox')
   const sent = frames.map((f) => JSON.parse(f)).filter((e) => e.type === 'sign')
-  expect(sent.at(-1).sign).toBe('67')
+  expect(sent.at(-1).signs.at(-1)).toBe('67')
   for (const event of sent)
-    expect(Object.keys(event).sort()).toEqual(['index', 'sign', 'turn', 'type'])
+    expect(Object.keys(event).sort()).toEqual(['index', 'signs', 'turn', 'type'])
   await button(rival, /leave room/i).click()
   await expect(page.getByRole('alert')).toContainText('left')
   await expect

@@ -1,3 +1,4 @@
+import { advanceSign, signIndex } from '../shared'
 import { HttpTransport } from './http'
 import type { ClientEvent, ServerEvent, Seat, Match, Sign } from '../shared'
 
@@ -21,6 +22,8 @@ export class Duel {
   private stopped = false
   private state = initial
   private attempts = 0
+  private pending?: Extract<ClientEvent, { type: 'sign' }>
+  private resend?: number
   private hello: ClientEvent
   constructor(
     name: string,
@@ -93,7 +96,7 @@ export class Duel {
         break
       }
       case 'state':
-        this.publish({ match: event.state })
+        this.reconcile(event.state)
         if (event.state.phase === 'left') this.stop(false)
         break
       case 'error':
@@ -105,14 +108,55 @@ export class Duel {
     if (this.http) return this.http.send(event)
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(event))
   }
+  private clearPending() {
+    clearTimeout(this.resend)
+    this.pending = undefined
+  }
+  private reconcile(match: Match) {
+    const pending = this.pending
+    if (pending && match.phase === 'battle' && match.turn === pending.turn) {
+      const player = match.players[this.state.seat]!
+      const index = signIndex(player)
+      const remaining = pending.signs.slice(index - pending.index)
+      // Replay the unconfirmed suffix over this fresh server snapshot.
+      if (remaining.length) {
+        this.pending = { ...pending, index, signs: remaining }
+        for (const sign of remaining) advanceSign(match.sequence, player, sign)
+        this.publish({ match })
+        return
+      }
+    }
+    this.clearPending()
+    this.publish({ match })
+  }
+  private flush() {
+    if (!this.pending || this.stopped || this.state.error) return
+    this.send(this.pending)
+    // A failed POST may be hidden by a newer successful poll. Retry until
+    // acknowledged even when there is no next gesture to carry the batch.
+    clearTimeout(this.resend)
+    this.resend = window.setTimeout(() => this.flush(), 1100)
+  }
   play(sign: Sign) {
-    const { match, seat, status } = this.state
-    if (match?.phase !== 'battle' || status !== 'Online') return
-    const me = match.players[seat]!
-    this.send({ type: 'sign', sign, turn: match.turn, index: me.progress + (me.alt ?? 0) })
+    const { match, seat, error } = this.state
+    if (match?.phase !== 'battle' || this.stopped || error) return
+    const player = { ...match.players[seat]! }
+    const index = this.pending?.index ?? signIndex(player)
+    if (!advanceSign(match.sequence, player, sign)) return
+    this.pending = {
+      type: 'sign',
+      turn: match.turn,
+      index,
+      signs: [...(this.pending?.signs ?? []), sign],
+    }
+    const players: Match['players'] = [...match.players]
+    players[seat] = player
+    this.publish({ match: { ...match, players } })
+    this.flush()
   }
   stop(leave = true) {
     if (this.stopped) return
+    this.clearPending()
     if (this.http) this.http.stop(leave)
     else if (leave) this.send({ type: 'leave' })
     this.stopped = true

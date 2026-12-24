@@ -262,3 +262,27 @@ test('cutaways agree on both screens, survive a pause, and rotate on a rematch',
   }
   assert.equal(openings.size, 3)
 })
+
+test('ordered batches skip acknowledged steps, reject gaps and cannot replay hits', () => {
+  const { rooms, a, b } = duel()
+  rooms.tick(3000)
+  const { turn, sequence } = a.state
+  const send = (index: number, signs: Sign[]) =>
+    rooms.receive(a.send, { type: 'sign', turn, index, signs }, 3100)
+  send(1, sequence.slice(1))
+  assert.equal(a.state.players[0]?.progress, 0)
+  send(0, ['palm', 'peace', 'peace'])
+  assert.equal(a.state.players[0]?.progress, 1)
+  send(0, sequence.slice(0, 2))
+  send(0, ['palm'])
+  assert.equal(a.state.players[0]?.progress, 2)
+  send(1, sequence.slice(1))
+  send(0, sequence)
+  assert.equal(a.state.players[0]?.hits, 1)
+  assert.equal(b.state.players[1]?.hp, 66)
+  rooms.tick(a.state.until)
+  rooms.tick(a.state.until)
+  send(0, a.state.sequence)
+  assert.equal(a.state.players[0]?.progress, 0)
+  assert.equal(b.state.players[1]?.hp, 66)
+})

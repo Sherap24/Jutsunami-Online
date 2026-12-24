@@ -1,3 +1,4 @@
+import { readSigns } from '../shared'
 import { Rooms, type RoomRecord } from './rooms'
 
 interface Statement {
@@ -94,8 +95,7 @@ async function handle(req: Request, db: Database) {
     )
   )
     return failure('Unknown room command.')
-  if (type === 'sign' && !['palm', 'peace', 'fist', '67'].includes(event.sign))
-    return failure('Invalid sign.')
+  if (type === 'sign' && !readSigns(event)) return failure('Invalid sign.')
   const creating = type === 'create'
   const code = event.room ?? input.room
   if (!creating && (typeof code !== 'string' || !/^[A-HJ-NP-Z2-9]{10}$/.test(code)))

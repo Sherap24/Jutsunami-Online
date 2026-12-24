@@ -34,7 +34,7 @@ export type ClientEvent =
   | { type: 'join'; name: string; room: string }
   | { type: 'resume'; room: string; token: string }
   | { type: 'ready' | 'rematch'; value: boolean }
-  | { type: 'sign'; turn: string; index: number; sign: Sign }
+  | { type: 'sign'; turn: string; index: number; signs: Sign[] }
   | { type: 'leave' }
   | { type: 'ping'; at: number }
 export type ServerEvent =
@@ -42,3 +42,40 @@ export type ServerEvent =
   | { type: 'state'; state: Match; now: number }
   | { type: 'error'; message: string }
   | { type: 'pong'; at: number; now: number }
+
+// The longest turn is four inputs, including the one-handed Six Seven route.
+export function readSigns(
+  event: Record<string, unknown>,
+): { index: number; signs: Sign[] } | undefined {
+  // Also accept single inputs from older clients and the smoke script.
+  const batch = event.signs === undefined ? [event.sign] : event.signs
+  if (
+    typeof event.index === 'number' &&
+    Number.isInteger(event.index) &&
+    event.index >= 0 &&
+    typeof event.turn === 'string' &&
+    Array.isArray(batch) &&
+    batch.length > 0 &&
+    event.index + batch.length <= 4 &&
+    batch.every((s) => signs.includes(s))
+  )
+    return { index: event.index, signs: batch }
+}
+
+export const signIndex = (player: Fighter) => player.progress + (player.alt ?? 0)
+
+// Only advance input progress. The server alone commits the hit.
+export function advanceSign(sequence: Sign[], player: Fighter, sign: Sign) {
+  const expected = sequence[player.progress]
+  if (sign !== expected) {
+    const alt = player.alt ?? 0
+    if (expected !== '67' || sign !== alternative[alt]) return false
+    // The last alternative input advances progress instead of counting twice.
+    if (alt + 1 < alternative.length) {
+      player.alt = alt + 1
+      return true
+    }
+  }
+  player.progress++
+  return true
+}

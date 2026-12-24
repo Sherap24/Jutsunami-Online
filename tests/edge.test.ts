@@ -84,3 +84,22 @@ test('edge pilot limits new admissions, allows existing pairs to poll and reclai
   assert.equal((await post({ type: 'poll' }, players[0])).status, 404)
   assert.equal((await create()).status, 200)
 })
+
+test('edge rejects malformed batches and accepts a bounded ordered finish', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 100000 })
+  const { post } = simulation()
+  const a = await post({ type: 'create', name: 'Ember' })
+  const b = await post({ type: 'join', room: a.seat.room, name: 'Frost' })
+  for (const player of [a, b]) await post({ type: 'ready', value: true }, player.seat)
+  t.mock.timers.tick(3100)
+  const { state } = await post({ type: 'poll' }, a.seat)
+  const submit = (index: number, signs: unknown) =>
+    post({ type: 'sign', turn: state.turn, index, signs }, a.seat)
+  for (const signs of [[], 'palm', ['palm', 'bad'], Array(5).fill('palm')])
+    assert.equal((await submit(0, signs)).status, 400)
+  for (const index of [-1, 0.5, 4]) assert.equal((await submit(index, ['palm'])).status, 400)
+  assert.equal((await submit(0, ['x'.repeat(1024)])).status, 413)
+  const result = await submit(0, state.sequence)
+  assert.equal(result.state.players[1].hp, 66)
+  assert.equal(result.state.players[0].hits, 1)
+})

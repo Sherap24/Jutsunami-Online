@@ -1,4 +1,4 @@
-import { alternative, cutaways } from '../shared'
+import { advanceSign, cutaways, readSigns, signIndex } from '../shared'
 import type { Fighter, Match, Seat, ServerEvent, Sign } from '../shared'
 
 // Public state is serialized as a whole. Seat credentials and connections stay separate.
@@ -92,15 +92,14 @@ function play(room: Room, seat: Seat, event: Record<string, unknown>, now: numbe
   const player = state.players[seat]!
   const enemy = state.players[1 - seat]!
   if (state.phase !== 'battle' || event.turn !== state.turn) return
-  const alt = player.alt ?? 0
-  if (event.index !== player.progress + alt) return
-  const expected = state.sequence[player.progress]
-  if (event.sign !== expected) {
-    if (expected !== '67' || event.sign !== alternative[alt]) return
-    player.alt = alt + 1
-    if (player.alt < alternative.length) return true
+  const batch = readSigns(event)
+  if (!batch) return
+  const skip = signIndex(player) - batch.index
+  if (skip < 0 || skip >= batch.signs.length) return
+  for (let i = skip; i < batch.signs.length; i++) {
+    if (!advanceSign(state.sequence, player, batch.signs[i])) return i > skip
+    if (player.progress === state.sequence.length) break
   }
-  player.progress++
   if (player.progress < state.sequence.length) return true
 
   // Process in server receipt order. Changing phase here closes the turn atomically.
