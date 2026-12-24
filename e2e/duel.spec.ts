@@ -538,6 +538,73 @@ test.describe('camera recovery', () => {
     return tracks
   }
 
+  test('slow hand model download can take seven seconds', async ({ page, context }) => {
+    await context.grantPermissions(['camera'])
+    await context.route('**/hand_landmarker.task', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 7000))
+      await route.continue()
+    })
+    await page.goto('/')
+    await button(page, /play a friend/i).click()
+    const download = page.waitForRequest('**/hand_landmarker.task')
+    await button(page, /enable camera/i).click()
+    await download
+    await expect.soft(page.getByText(/downloading hand tracking/i)).toBeVisible({ timeout: 2000 })
+    await expect(page.getByTestId('tracking')).toBeVisible({ timeout: 15000 })
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    await button(page, /back/i).click()
+  })
+
+  async function delayReopen(page: Page, delay: number | null) {
+    await page.evaluate((ms) => {
+      const media = navigator.mediaDevices
+      const open = media.getUserMedia.bind(media)
+      media.getUserMedia = async (options) => {
+        await new Promise<void>((resolve) => {
+          if (ms === null) window.addEventListener('grant-camera', () => resolve(), { once: true })
+          else setTimeout(resolve, ms)
+        })
+        return open(options)
+      }
+      const video = document.querySelector('video')!
+      video.pause()
+      const play = video.play.bind(video)
+      video.play = async () => {
+        video.play = play
+        throw new Error('stalled')
+      }
+      const stream = video.srcObject as MediaStream
+      stream.getVideoTracks()[0].dispatchEvent(new Event('mute'))
+    }, delay)
+  }
+
+  test('slow camera reopen keeps calibration after 2.5 seconds', async ({ page }) => {
+    const tracks = await setup(page)
+    await delayReopen(page, 2500)
+    await expect
+      .poll(() => tracks.evaluate((t) => t.map((x) => x.readyState)), { timeout: 6000 })
+      .toEqual(['ended', 'live'])
+    await expect(button(page, /create room/i)).toBeEnabled()
+    await button(page, /back/i).click()
+    expect(await tracks.evaluate((t) => t.every((x) => x.readyState === 'ended'))).toBe(true)
+  })
+
+  test('pending camera reopen times out after 15 seconds and releases a late stream', async ({
+    page,
+  }) => {
+    const tracks = await setup(page)
+    const start = Date.now()
+    await delayReopen(page, null)
+    await expect(button(page, /try again/i)).toBeVisible({ timeout: 17000 })
+    expect(Date.now() - start).toBeGreaterThanOrEqual(15000)
+    expect(await tracks.evaluate((t) => t.map((x) => x.readyState))).toEqual(['ended'])
+    await page.evaluate(() => window.dispatchEvent(new Event('grant-camera')))
+    await expect
+      .poll(() => tracks.evaluate((t) => t.map((x) => x.readyState)))
+      .toEqual(['ended', 'ended'])
+    await expect(button(page, /try again/i)).toBeVisible()
+  })
+
   test('paused video resumes and a muted stream can reopen without losing calibration', async ({
     page,
   }) => {

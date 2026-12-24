@@ -16,7 +16,7 @@ export async function startCamera(
   signal: AbortSignal,
   tracking: () => Tracking,
   battleTurn: () => string | undefined,
-  onRecovering: () => void,
+  onLoading: (stage: 'loading' | 'downloading') => void,
 ): Promise<void> {
   signal.throwIfAborted()
   if (!navigator.mediaDevices?.getUserMedia) {
@@ -27,7 +27,8 @@ export async function startCamera(
   let animation = 0
   let timer = 0
   let closed = false
-  let recovery: 'play' | 'reopen' | undefined
+  let recovery: 'play' | 'opening' | 'firstFrame' | undefined
+  let workerReady = false
   let videoSince = performance.now()
   let workerSince: number | undefined
   let acceptFrame = false
@@ -81,7 +82,7 @@ export async function startCamera(
     const source = stream
     void video.play().catch(() => {
       if (closed || document.hidden || stream !== source || video.srcObject !== source) return
-      if (recovery === 'reopen') disconnected()
+      if (recovery === 'firstFrame') disconnected()
       else void reopen()
     })
   }
@@ -89,20 +90,22 @@ export async function startCamera(
     if (closed || document.hidden || recovery) return
     recovery = 'play'
     acceptFrame = false
-    onRecovering()
+    onLoading(workerReady ? 'loading' : 'downloading')
     videoSince = performance.now()
     observed = video.currentTime
     play()
   }
   async function reopen() {
-    if (closed || recovery === 'reopen') return
-    recovery = 'reopen'
+    if (closed || recovery === 'opening' || recovery === 'firstFrame') return
+    recovery = 'opening'
     videoSince = performance.now()
     release()
     try {
       const next = await openStream()
       if (closed) return next.getTracks().forEach((t) => t.stop())
       stream = next
+      recovery = 'firstFrame'
+      videoSince = performance.now()
       attach()
     } catch {
       disconnected()
@@ -125,8 +128,14 @@ export async function startCamera(
   function check() {
     if (document.hidden || closed) return
     const now = performance.now()
-    if (workerSince !== undefined && now - workerSince >= 5000)
+    const workerTimeout = workerReady ? 5_000 : 60_000
+    if (workerSince !== undefined && now - workerSince >= workerTimeout)
       return fail('Hand tracking timed out. Try again.')
+    const elapsed = now - videoSince
+    if (recovery === 'opening') {
+      if (elapsed >= 15_000) disconnected()
+      return
+    }
     if (
       video.readyState >= 2 &&
       !video.paused &&
@@ -138,9 +147,8 @@ export async function startCamera(
       recovery = undefined
       return
     }
-    const elapsed = now - videoSince
     if (recovery === 'play' && elapsed >= 500) void reopen()
-    else if (recovery === 'reopen' && elapsed >= 1800) disconnected()
+    else if (recovery === 'firstFrame' && elapsed >= 3_000) disconnected()
     else if (!recovery && elapsed >= 2000) recover()
   }
 
@@ -187,12 +195,17 @@ export async function startCamera(
     if (closed) return
     timer = window.setInterval(check, 100)
     workerSince = performance.now()
+    onLoading('downloading')
     worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
     worker.onerror = () => fail('Hand tracking stopped. Try an updated browser with WebGL enabled.')
     worker.onmessage = ({ data }: MessageEvent<Output>) => {
       if (closed) return
       workerSince = undefined
       if ('error' in data) return fail(data.error)
+      if ('ready' in data) {
+        workerReady = true
+        onLoading('loading')
+      }
       if ('frame' in data && acceptFrame && data.turn === battleTurn()) onFrame(data.frame)
       // Wait for inference before the next capture. No queue of stale frames.
       if (!closed) animation = requestAnimationFrame(capture)
