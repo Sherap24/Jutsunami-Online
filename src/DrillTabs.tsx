@@ -1,6 +1,7 @@
 const drills = [
   ['combos', 'Combos'],
   ['67', 'Six Seven'],
+  ['rasengan', 'Rasengan'],
 ] as const
 export type Drill = (typeof drills)[number][0]
 

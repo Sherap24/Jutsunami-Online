@@ -30,6 +30,8 @@ Open [localhost:3000](http://localhost:3000). Development binds to loopback. Dev
 5. Start with an open palm, make a fist, then show a V. First completion scores 34 damage. For Six Seven, face both palms toward the ceiling as if balancing two trays, one high and one low. Swap heights twice in opposite directions. A one-hand alternative is peace → fist → peace. Six Seven scores 50. Damage stops at zero.
 6. At the KO, save a scorecard locally or vote **Rematch** on both screens. To change opponents, **Invite another friend** closes the old room. A refresh requires promptly enabling the camera, recalibrating and selecting **Resume duel** in the same tab within 45 seconds.
 
+**Rasengan.** In Practice, choose the Rasengan tab and hold up one open palm to charge an orb. Make a fist to throw it. This drill is solo only.
+
 **Camera help.** Face soft light, center shoulders and hands, keep fingertips visible, and move away from clutter. To repeat just the motion, select Six Seven at the Practice camera check and choose Practice Six Seven. Watch Start, Swap and Back light up. Keep fingers relaxed. Leave shoulders and elbows in view so the wrist fallback can follow edge-on hands. Look for **Wrist tracking** on the camera preview. See [Six Seven tests and limitations](SIX_SEVEN.md). After denial, allow the camera for the site and retry. If busy, close other camera apps. A room keeps local tracking active through lobby and results for quick rematches. Back, Leave room or a terminal room error stops capture.
 
 ## Verify
@@ -41,7 +43,7 @@ npx playwright install chromium
 npm run e2e
 ```
 
-The browser suite uses system Chromium at /usr/bin/chromium when available, otherwise Playwright Chromium. It builds the app and runs loopback dev and production servers on 4173 and 4174. Screenshots from automated play use fake players and go into ignored test-results/. The permission test uses a synthetic video device. Three separate tests replace the detector with synthetic landmarks. These checks cannot establish recognition accuracy.
+The browser suite uses system Chromium at /usr/bin/chromium when available, otherwise Playwright Chromium. It builds the app and runs loopback dev and production servers on 4173 and 4174. Screenshots from automated play use fake players and go into ignored test-results/. The permission test uses a synthetic video device. Several tests replace the detector with synthetic landmarks. These checks cannot establish recognition accuracy.
 
 **Developer shortcut.** On the dev server only, open `/?sim=1` and append `&sim=1` to the room URL in a separate browser context. Use 1 palm, 2 fist, 3 peace and 4 Six Seven. A tab remembers this until `/?sim=0` or tab close. Copied invites omit it. Production strips the shortcut.
 

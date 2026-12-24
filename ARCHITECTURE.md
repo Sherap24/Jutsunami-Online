@@ -22,6 +22,8 @@ Mirrored preview, unmirrored inference. Only one frame in flight at up to 20 Hz.
 
 `@mediapipe/tasks-vision` is pinned to exactly 0.10.35. The 1.x releases send usage metrics to Google and ask developers to obtain user consent, so upgrading is a privacy decision. `tests/privacy.test.ts` guards the version and the known logging endpoint.
 
+The solo Rasengan drill also asks the worker for one palm point and size when exactly one hand is usable. Only the page's canvas uses it. Landmarks stay in the worker and nothing about the drill reaches the network. The orb is drawn at the display rate with time-based smoothing over tracking at up to 20 Hz.
+
 Six Seven follows wrists ordered by screen position. With two hand detections it checks for at least two unfolded fingers per hand using local 3D joints. During a Six Seven prompt only, if the model loses a hand, a local Pose Landmarker Lite can supply two visible wrists from raised, uncrossed forearms. The fallback cannot verify hidden fingers. A visible fist blocks the motion and the one-hand peace, fist, peace alternative stays available. Pose inference is optional at runtime. A model startup failure leaves hand tracking available.
 
 The swap tracker keeps the stronger of two nearby observations. A 4% vertical gap can establish the higher side. Two opposed changes 80–1600 ms apart are required. Each crossing needs combined travel of 9% of image height and individual movement calibrated to 2.5–4% from the first held palm. Each wrist contributes at least 18% of the total change. A larger opposed swing also works when resting heights differ. Brief missing observations preserve progress for up to 180 ms. Only TemporalGate emits a sign. See [comparison and limitations](SIX_SEVEN.md).

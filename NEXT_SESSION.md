@@ -30,4 +30,5 @@ For a requested release, open the existing Sites project identified by .openai/h
 
 1. Two friends on physical cameras should try Practice → Six Seven, then a complete duel and rematch. Small alternating palms-up movements were sometimes missed. The latest release reduced the crossing requirement to 9% and added a minimum contribution from each wrist. See [synthetic tests and limitations](SIX_SEVEN.md). Check false hits as well as misses and preserve smooth frame rates.
 2. Test iOS Safari, Android Chrome, background recovery and high latency. The public service passed a synthetic two-seat match and rematch. The 100-room admission cap is a guardrail. Larger traffic still needs staged load testing.
-3. Preserve the original fox and tiger and the five short comedy attacks. Prioritize competitive 1v1. Synchronized 2v2 is deferred. See [ROADMAP.md](ROADMAP.md) and [verification history](SPRINT_PROGRESS.md).
+3. Try Practice → Rasengan on physical cameras. Tracking, dropouts and throws have only been checked with synthetic landmarks. Check how well the orb sticks to a moving hand and the frame rate on phones.
+4. Preserve the original fox and tiger and the five short comedy attacks. Prioritize competitive 1v1. Synchronized 2v2 is deferred. See [ROADMAP.md](ROADMAP.md) and [verification history](SPRINT_PROGRESS.md).
