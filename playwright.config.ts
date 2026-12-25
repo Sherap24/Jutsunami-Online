@@ -19,6 +19,11 @@ export default defineConfig({
   workers: 1,
   webServer: [
     {
+      command: 'npm run test:http',
+      env: { PORT: '4175', HTTP_DELAY_MS: '0' },
+      url: 'http://127.0.0.1:4175/health',
+    },
+    {
       command: 'npm run dev',
       env: { HOST: '127.0.0.1', PORT: '4173', START_HP: '100' },
       url: baseURL + '/health',

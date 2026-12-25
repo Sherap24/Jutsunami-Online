@@ -125,7 +125,7 @@ function App() {
   const [mute, setMute] = useState(localStorage.getItem('mute') === 'true')
   const [reduced, setReduced] = useState(localStorage.getItem('motion') === 'true' || media.matches)
   const [shake, setShake] = useState(localStorage.getItem('shake') !== 'false')
-  const [camera, setCamera] = useState<'off' | 'loading' | 'ready' | 'failed'>(
+  const [camera, setCamera] = useState<'off' | 'loading' | 'downloading' | 'ready' | 'failed'>(
     sim ? 'ready' : 'off',
   )
   const [problem, setProblem] = useState('')
@@ -153,6 +153,12 @@ function App() {
   useEffect(() => {
     if (ended) session.current?.abort()
   }, [ended])
+  const vote =
+    match?.phase === 'lobby' ? 'ready' : match?.phase === 'results' ? 'rematch' : undefined
+  const voted = vote && match?.players[seat]?.[vote]
+  useEffect(() => {
+    if (camera === 'failed' && vote && voted) duel.current?.send({ type: vote, value: false })
+  }, [camera, vote, voted])
   const close = () => setModal(null)
   useEffect(() => {
     if (modal) dialog.current?.showModal()
@@ -210,13 +216,15 @@ function App() {
         video.current!,
         (f) => {
           if (f.error) return fail(f.error)
+          setCamera('ready')
           setFrame(f)
           if (f.activated) activate.current(f.activated)
         },
         controller.signal,
         () => tracking.current,
+        () => duel.current?.battleTurn,
+        setCamera,
       )
-      if (!controller.signal.aborted) setCamera('ready')
     } catch (e) {
       if (controller.signal.aborted) return
       const reason = e as Error
@@ -289,7 +297,11 @@ function App() {
     mode !== 'home' &&
     !checkingInvite &&
     !ended &&
-    (setup || mode === 'practice' || onlineBattle || camera === 'failed')
+    (setup ||
+      mode === 'practice' ||
+      onlineBattle ||
+      camera === 'failed' ||
+      camera === 'downloading')
   return (
     <div
       className={
@@ -376,6 +388,7 @@ function App() {
                 <p>Frame your shoulders and hands</p>
               </div>
             )}
+            {camera === 'downloading' && <div className="camInfo">Downloading hand tracking…</div>}
             {camera === 'loading' && <div className="camInfo">Starting camera…</div>}
             {sim && (
               <div className="camInfo">
@@ -444,7 +457,7 @@ function App() {
               {!calibrated
                 ? 'Hold up one open palm to calibrate. Use either hand.'
                 : resume
-                  ? 'Seat saved. Rejoin before the 45-second timeout.'
+                  ? 'Rejoin soon. You have up to 10 minutes in the lobby or 45 seconds after the countdown starts.'
                   : 'Calibrated! Try any sign or jump in.'}
             </p>
             <div className="lessons">
@@ -509,6 +522,7 @@ function App() {
             <Lobby
               match={match}
               seat={seat}
+              cameraReady={camera === 'ready'}
               ready={() =>
                 duel.current?.send({ type: 'ready', value: !match.players[seat]?.ready })
               }
@@ -517,6 +531,7 @@ function App() {
             <Results
               match={match}
               seat={seat}
+              cameraReady={camera === 'ready'}
               rematch={() =>
                 duel.current?.send({ type: 'rematch', value: !match.players[seat]?.rematch })
               }
@@ -579,6 +594,9 @@ function App() {
           <button className="cta" onClick={close}>
             {modal === 'help' ? 'Got it' : 'Done'}
           </button>
+          {modal === 'settings' && (
+            <small className="buildId">Build {import.meta.env.BUILD_ID}</small>
+          )}
         </section>
       </dialog>
     </div>

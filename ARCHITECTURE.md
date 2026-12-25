@@ -8,7 +8,9 @@ The [public friend playtest](PLAYTEST.md) uses ten-character invites. The client
 
 In the Node version, a six-character random invitation selects one of up to 1,000 ephemeral two-seat rooms. The invite grants the second seat. Only a private random token returned to its owner can recover a seat. Clients use sessionStorage. The socket checks origin host, payload size, rate and heartbeat. Restarting the process drops all rooms.
 
-Both ready votes issue a new turn with a server deadline. The server accepts only the next index, turn and sign during battle. Six Seven also accepts peace, fist, peace. One synchronous transition to attack closes the race and deducts 34 or 50 HP (clamped). Server arrival order breaks ties. RTT can affect fairness. After 2.5 s, show results or start another countdown. Both votes reset the match. A disconnect gives 45 s to resume, replaying interrupted combos with a new turn, retaining committed hits. Leave or 30 min idle closes the room.
+Both ready votes issue a new turn with a server deadline. The server accepts only the next index, turn and sign during battle. Six Seven also accepts peace, fist, peace. One synchronous transition to attack closes the race and deducts 34 or 50 HP (clamped). Server arrival order breaks ties. RTT can affect fairness. After 2.5 s, show results or start another countdown. Both votes reset the match. Either seat can reconnect for 10 minutes after a lobby disconnect. From the first countdown through results the window is 45 seconds. Interrupted combos restart with a new turn and committed hits stand. Leave or 30 minutes idle closes the room.
+
+WebSockets start the reconnect window on disconnect. The hosted Worker detects a disconnect 18 seconds after the last saved heartbeat. Invite checks and row expiry use the same deadlines as the seats. At 100 active rooms, a new admission may replace the lobby with the oldest last heartbeat across both seats if every occupied seat has been silent for more than 63 seconds. Selection and replacement are one SQLite write. No later phase is eligible.
 
 ## Attack selection
 

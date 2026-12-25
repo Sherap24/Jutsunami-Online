@@ -1,4 +1,4 @@
-import { alternative, cutaways } from '../shared'
+import { advanceSign, cutaways, readSigns, signIndex } from '../shared'
 import type { Fighter, Match, Seat, ServerEvent, Sign } from '../shared'
 
 // Public state is serialized as a whole. Seat credentials and connections stay separate.
@@ -12,7 +12,12 @@ type Room = {
   opener: number
 }
 const IDLE = 30 * 60_000
+const OFFLINE = 18_000
 const RECONNECT = 45_000
+const LOBBY_RECONNECT = 10 * 60_000
+const reconnectWindow = (phase: Match['phase']) => (phase === 'lobby' ? LOBBY_RECONNECT : RECONNECT)
+export const silenceLimit = (phase: Match['phase']) => OFFLINE + reconnectWindow(phase)
+export const LOBBY_REPLACEMENT_DELAY = OFFLINE + RECONNECT
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
 // Web Crypto works in Node and in the hosted worker.
@@ -92,15 +97,14 @@ function play(room: Room, seat: Seat, event: Record<string, unknown>, now: numbe
   const player = state.players[seat]!
   const enemy = state.players[1 - seat]!
   if (state.phase !== 'battle' || event.turn !== state.turn) return
-  const alt = player.alt ?? 0
-  if (event.index !== player.progress + alt) return
-  const expected = state.sequence[player.progress]
-  if (event.sign !== expected) {
-    if (expected !== '67' || event.sign !== alternative[alt]) return
-    player.alt = alt + 1
-    if (player.alt < alternative.length) return true
+  const batch = readSigns(event)
+  if (!batch) return
+  const skip = signIndex(player) - batch.index
+  if (skip < 0 || skip >= batch.signs.length) return
+  for (let i = skip; i < batch.signs.length; i++) {
+    if (!advanceSign(state.sequence, player, batch.signs[i])) return i > skip
+    if (player.progress === state.sequence.length) break
   }
-  player.progress++
   if (player.progress < state.sequence.length) return true
 
   // Process in server receipt order. Changing phase here closes the turn atomically.
@@ -199,7 +203,7 @@ export class Rooms {
     const { room, seat } = active
     const session = room.sessions[seat]!
     session.peer = null
-    session.expires = now + RECONNECT
+    session.expires = now + reconnectWindow(room.state.phase)
     const player = room.state.players[seat]!
     player.online = false
     player.ready = false
@@ -271,7 +275,7 @@ export class Rooms {
       // Rehydrate both Infinity deadlines (encoded as null) before pausing.
       room.sessions.forEach((s, index) => {
         if (!s?.peer) return
-        const timeout = seen[index] + 18000
+        const timeout = seen[index] + OFFLINE
         if (now >= timeout) this.disconnect(s.peer, timeout)
       })
       this.advance(room, now)

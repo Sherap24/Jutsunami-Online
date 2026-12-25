@@ -12,15 +12,27 @@ export type Frame = {
   error?: string
 }
 
+type Hold = { pose: Pose; since: number; lastMatch: number; count: number; missing: boolean }
+const holdProgress = (hold: Hold) =>
+  Math.min(1, hold.count / 3, (hold.lastMatch - hold.since) / 200)
+
 /** Time is the capture timestamp in ms. One gate per camera session. */
 export class TemporalGate {
+  private turn?: string
   private lastAt = -Infinity
   private globalUntil = -Infinity
   private cooldown = new Map<Sign, number>()
-  private hold?: { pose: Pose; since: number; count: number }
+  private hold?: Hold
   private swaps = new Swaps()
 
-  update(hands: Hand[], at: number, aspect = 1, world: Hand[] = [], body?: Body): Frame {
+  update(
+    hands: Hand[],
+    at: number,
+    aspect = 1,
+    world: Hand[] = [],
+    body?: Body,
+    turn?: string,
+  ): Frame {
     const frame: Frame = {
       hands: hands.length,
       candidate: null,
@@ -29,7 +41,13 @@ export class TemporalGate {
       hint: 'Show your whole hand in frame',
     }
     if (!Number.isFinite(at) || at <= this.lastAt) return frame
-    if (at - this.lastAt > 260) {
+    const newTurn = turn !== undefined && turn !== this.turn
+    if (newTurn) {
+      this.turn = turn
+      this.globalUntil = -Infinity
+      this.cooldown.clear()
+    }
+    if (newTurn || at - this.lastAt > 260) {
       this.swaps.reset()
       this.hold = undefined
     }
@@ -71,6 +89,17 @@ export class TemporalGate {
       return frame
     }
     if (closed) this.swaps.reset()
+    // Only a reported absence gets grace. Do not count missing frames or
+    // extend the deadline until the same hand sign is actually observed.
+    if (this.hold && (this.hold.missing || hands.length === 0)) {
+      if (at - this.hold.lastMatch > 120) this.hold = undefined
+      else if (hands.length === 0) {
+        this.hold.missing = true
+        frame.progress = holdProgress(this.hold)
+        frame.hint = 'Hold steady'
+        return frame
+      }
+    }
     if (!single?.pose) {
       this.hold = undefined
       if (hands.length === 2) frame.hint = 'Bring both hands into view'
@@ -85,9 +114,12 @@ export class TemporalGate {
       return frame
     }
     frame.hint = 'Hold steady'
-    if (this.hold?.pose !== single.pose) this.hold = { pose: single.pose, since: at, count: 0 }
+    if (this.hold?.pose !== single.pose)
+      this.hold = { pose: single.pose, since: at, lastMatch: at, count: 0, missing: false }
+    this.hold.lastMatch = at
+    this.hold.missing = false
     this.hold.count++
-    frame.progress = Math.min(1, this.hold.count / 3, (at - this.hold.since) / 200)
+    frame.progress = holdProgress(this.hold)
     if (frame.progress === 1) {
       this.activate(frame, single.pose, at)
       if (frame.activated === 'palm') this.swaps.calibrate(single.scale)

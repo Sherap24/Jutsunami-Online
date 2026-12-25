@@ -1,9 +1,9 @@
 import { FilesetResolver, HandLandmarker, PoseLandmarker } from '@mediapipe/tasks-vision'
 import { TemporalGate, type Frame } from './gate'
 
-export type Output = { ready: true } | { error: string } | { frame: Frame }
+export type Output = { ready: true } | { error: string } | { frame: Frame; turn?: string }
 export type Tracking = 'hands' | 'warm' | 'motion'
-type Capture = { bitmap: ImageBitmap; at: number; tracking: Tracking }
+type Capture = { bitmap: ImageBitmap; at: number; tracking: Tracking; turn?: string }
 
 async function run() {
   const files = await FilesetResolver.forVisionTasks(
@@ -43,7 +43,7 @@ async function run() {
       })
   }
   self.onmessage = ({ data }: MessageEvent<Capture>) => {
-    const { bitmap, at, tracking } = data
+    const { bitmap, at, tracking, turn } = data
     if (!requested && tracking !== 'hands') preparePose()
     try {
       const { landmarks, worldLandmarks } = model.detectForVideo(bitmap, at)
@@ -57,10 +57,17 @@ async function run() {
         }
       }
       // Neither camera images nor landmark arrays leave this inference pipeline.
-      const frame = gate.update(landmarks, at, bitmap.width / bitmap.height, worldLandmarks, body)
+      const frame = gate.update(
+        landmarks,
+        at,
+        bitmap.width / bitmap.height,
+        worldLandmarks,
+        body,
+        turn,
+      )
       if (tracking === 'motion' && pose && !frame.candidate && !frame.hands)
         frame.hint = 'Show shoulders, elbows and both hands'
-      self.postMessage({ frame } satisfies Output)
+      self.postMessage({ frame, turn } satisfies Output)
     } finally {
       bitmap.close()
     }

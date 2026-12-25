@@ -25,7 +25,7 @@ export class HttpTransport {
   private countdownEnd = 0
   private timer?: number
   private stopped = false
-  private failures = 0
+  private pollFailures = 0
   private sent = 0
   private answered = 0
 
@@ -49,7 +49,7 @@ export class HttpTransport {
   }
 
   private async poll(event: Command) {
-    await this.exchange(event)
+    await this.exchange(event, true)
     if (this.stopped) return
     if (!this.session && event.type !== 'resume') {
       // Without a welcome token we cannot safely replay a create or join.
@@ -67,20 +67,20 @@ export class HttpTransport {
           : this.phase === 'attack'
             ? 550
             : 950
-    const delay = this.failures
-      ? Math.min(4000, 500 * 2 ** (this.failures - 1))
+    const delay = this.pollFailures
+      ? Math.min(4000, 500 * 2 ** (this.pollFailures - 1))
       : event.type === 'poll'
         ? base
         : 0
     let wait = delay * (0.9 + Math.random() * 0.2)
     // Both players ask for battle state just as the countdown finishes.
-    if (!this.failures && this.phase === 'countdown') {
+    if (!this.pollFailures && this.phase === 'countdown') {
       wait = Math.min(wait, Math.max(70, this.countdownEnd - Date.now()))
     }
     this.timer = window.setTimeout(() => this.poll(this.session ? { type: 'poll' } : event), wait)
   }
 
-  private async exchange(event: Command) {
+  private async exchange(event: Command, polling = false) {
     const request = ++this.sent
     const start = Date.now()
     let reply: Reply
@@ -92,7 +92,8 @@ export class HttpTransport {
       if (!response.ok && !reply.events.some((e) => e.type === 'error')) throw new Error()
     } catch {
       if (this.stopped || request < this.answered) return
-      if (++this.failures >= 12) {
+      // Only the poll loop owns backoff and exhaustion, independent of sign retries.
+      if (polling && ++this.pollFailures >= 12) {
         this.stop(false)
         this.report({ error: 'Connection lost. Reload to try resuming your seat.' })
       } else this.report({ status: 'Reconnecting…' })
@@ -117,7 +118,7 @@ export class HttpTransport {
     // Server order decides game state. Request order only determines link feedback.
     if (request >= this.answered) {
       this.answered = request
-      this.failures = 0
+      if (polling) this.pollFailures = 0
       const end = Date.now()
       const rtt = end - start
       this.report({ status: 'Online', rtt, offset: reply.now + rtt / 2 - end })

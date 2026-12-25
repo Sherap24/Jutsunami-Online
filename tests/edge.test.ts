@@ -1,20 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { DatabaseSync } from 'node:sqlite'
-import { readFileSync } from 'node:fs'
+import { createEdgeDb } from './edge-db'
 import worker from '../server/edge'
 
 function simulation() {
-  const data = new DatabaseSync(':memory:')
-  data.exec(readFileSync('drizzle/0000_playtest.sql', 'utf8'))
-  const DB = {
-    prepare: (sql: string) => ({
-      bind: (...args: (number | string)[]) => ({
-        first: async <T>() => (data.prepare(sql).get(...args) ?? null) as T | null,
-        run: async () => ({ meta: { changes: Number(data.prepare(sql).run(...args).changes) } }),
-      }),
-    }),
-  }
+  const { DB, data } = createEdgeDb()
   let calls = 0
   async function post(event: object, player?: { room: string; token: string }, version?: number) {
     const res = await worker.fetch(
@@ -90,7 +80,94 @@ test('edge pilot limits new admissions, allows existing pairs to poll and reclai
   assert.equal((await create()).status, 429)
   const results = await Promise.all(players.map((p) => post({ type: 'poll' }, p)))
   assert.ok(results.every((r, i) => r.state.room === players[i].room))
-  t.mock.timers.tick(65000)
+  t.mock.timers.tick(618000)
   assert.equal((await post({ type: 'poll' }, players[0])).status, 404)
   assert.equal((await create()).status, 200)
+})
+
+test('edge rejects malformed batches and accepts a bounded ordered finish', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 100000 })
+  const { post } = simulation()
+  const a = await post({ type: 'create', name: 'Ember' })
+  const b = await post({ type: 'join', room: a.seat.room, name: 'Frost' })
+  for (const player of [a, b]) await post({ type: 'ready', value: true }, player.seat)
+  t.mock.timers.tick(3100)
+  const { state } = await post({ type: 'poll' }, a.seat)
+  const submit = (index: number, signs: unknown) =>
+    post({ type: 'sign', turn: state.turn, index, signs }, a.seat)
+  for (const signs of [[], 'palm', ['palm', 'bad'], Array(5).fill('palm')])
+    assert.equal((await submit(0, signs)).status, 400)
+  for (const index of [-1, 0.5, 4]) assert.equal((await submit(index, ['palm'])).status, 400)
+  assert.equal((await submit(0, ['x'.repeat(1024)])).status, 413)
+  const result = await submit(0, state.sequence)
+  assert.equal(result.state.players[1].hp, 66)
+  assert.equal(result.state.players[0].hits, 1)
+})
+
+test('hosted lobby allows a five-minute invite break and keeps battle deadlines', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 100000 })
+  const { post } = simulation()
+  const host = (await post({ type: 'create', name: 'Host' })).seat
+  const room = host.room
+  t.mock.timers.tick(300000)
+  assert.equal((await post({ type: 'check', room })).available, true)
+  assert.equal((await post({ type: 'create', name: 'Other' })).status, 200)
+  const guest = (await post({ type: 'join', room, name: 'Guest' })).seat
+  const back = await post({ type: 'resume', room, token: host.token })
+  assert.deepEqual(back.seat, host)
+  assert.equal(back.state.players[0].name, 'Host')
+  t.mock.timers.tick(300000)
+  assert.deepEqual((await post({ type: 'resume', room, token: guest.token })).seat, guest)
+  for (const player of [host, guest]) await post({ type: 'ready', value: true }, player)
+  t.mock.timers.tick(3000)
+  assert.equal((await post({ type: 'poll' }, guest)).state.phase, 'battle')
+  t.mock.timers.tick(15000)
+  const paused = await post({ type: 'poll' }, guest)
+  assert.equal(paused.state.phase, 'paused')
+  assert.equal(paused.state.until, Date.now() + 45000)
+  t.mock.timers.tick(45000)
+  assert.equal((await post({ type: 'poll' }, host)).status, 404)
+})
+
+test('hosted lobby check, join and resume expire at 18 seconds plus ten minutes', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 100000 })
+  const { post } = simulation()
+  const { room, token } = (await post({ type: 'create', name: 'Host' })).seat
+  t.mock.timers.tick(617999)
+  assert.equal((await post({ type: 'check', room })).available, true)
+  t.mock.timers.tick(1)
+  for (const event of [
+    { type: 'check', room },
+    { type: 'resume', room, token },
+    { type: 'join', room, name: 'Guest' },
+  ])
+    assert.equal((await post(event)).status, 404)
+})
+
+test('at capacity concurrent creates replace only the longest-silent lobbies', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 100000 })
+  const { post, data } = simulation()
+  const create = () => post({ type: 'create', name: 'Host' })
+  const first = (await create()).seat
+  const pair = (await create()).seat
+  const active = (await post({ type: 'join', room: pair.room, name: 'Guest' })).seat
+  t.mock.timers.tick(1000)
+  const second = (await create()).seat
+  t.mock.timers.tick(62000)
+  await post({ type: 'poll' }, active)
+  const match = (await create()).seat
+  const rival = (await post({ type: 'join', room: match.room, name: 'Rival' })).seat
+  for (const seat of [match, rival]) await post({ type: 'ready', value: true }, seat)
+  for (let i = 0; i < 96; i++) assert.equal((await create()).status, 200)
+  assert.equal((await create()).status, 429)
+  t.mock.timers.tick(1001)
+  assert.equal((await create()).status, 200)
+  assert.equal((await post({ type: 'check', room: first.room })).status, 404)
+  assert.equal((await post({ type: 'check', room: second.room })).available, true)
+  const results = await Promise.all([create(), create(), create()])
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 429, 429])
+  assert.equal((await post({ type: 'check', room: second.room })).status, 404)
+  assert.equal((await post({ type: 'poll' }, active)).state.phase, 'lobby')
+  assert.equal((await post({ type: 'poll' }, match)).state.phase, 'countdown')
+  assert.equal(data.prepare('SELECT count(*) AS n FROM arenas').get()?.n, 100)
 })

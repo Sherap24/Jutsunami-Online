@@ -2,7 +2,7 @@
 
 [Open Jutsunami](https://jutsunami-online.effervescentfacet8.chatgpt.site/) in a full browser on each device. Anyone with the site link can play without signing in. No changes to your existing domain are needed.
 
-1. The host chooses **Play a friend**, enters a nickname, enables the camera and holds one open palm toward it until calibrated. Choose **Create room** and send **Copy link** privately. Keep the tab open.
+1. The host chooses **Play a friend**, enters a nickname, enables the camera and holds one open palm toward it until calibrated. Choose **Create room** and send the invite privately using **Share** where supported or **Copy link**. Keep the tab open.
 2. The guest opens that room link. We check availability before camera setup. Enter a nickname, calibrate, then choose **Join room**. Both players choose **Ready up**.
 3. Follow the signs left to right. For Six Seven, hold both palms upward, start with one a little higher, swap their heights and swap back. Small motions work best with both hands apart and in frame. The one-hand alternative is peace, fist, peace.
 4. Try a rematch. If you briefly lose the connection, reload in the same tab to recover your seat. After expiry, create a new room.
@@ -13,9 +13,9 @@ Use a nickname you are comfortable sharing. Whoever opens a fresh invite first c
 
 The Sites build uses one HTTPS origin, a Worker and D1. Each 10-character room has a revision. A conflicting write retries against the newly committed version up to five attempts. The first valid finish committed wins. Simultaneous replies cannot both deduct HP. Different network delays still affect play. A modified client can forge a sign, so use this for friendly games.
 
-Each browser runs one poll at a time with jitter and backoff. Signs go immediately. The server skips unchanged state payloads, persists heartbeats at most once per five seconds per seat, marks a seat offline after 18 seconds since its last saved heartbeat and allows 45 seconds to reclaim it. An idle game expires after 30 minutes.
+Each browser runs one poll at a time with jitter and backoff. Signs go immediately. The server skips unchanged state payloads, persists heartbeats at most once per five seconds per seat, marks a seat offline after 18 seconds since its last saved heartbeat and gives either player 10 minutes to reclaim a lobby seat. From the first countdown through results, each player has 45 seconds after going offline. An idle game expires after 30 minutes.
 
-New rooms are limited to 12 attempts per minute per rotating hashed IP bucket with a shared fallback. The server enforces a 1 KiB request limit and caps admission at 100 active rooms. A local SQLite test filled 100 rooms, rejected room 101, polled all existing rooms and recovered capacity after expiry. This tests policy only. The public service has no measured concurrency guarantee.
+New rooms are limited to 12 attempts per minute per rotating hashed IP bucket with a shared fallback. The server enforces a 1 KiB request limit and caps admission at 100 active rooms. At capacity only, a new room can replace the longest-silent lobby if everyone in it has been silent for more than 63 seconds. This can shorten the invite window. If no lobby qualifies, new players see “All arenas are busy.” Matches that have started are never replaced. Local SQLite tests cover admission and concurrent replacements. The public service has no measured concurrency guarantee.
 
 ## Before promoting it widely
 
