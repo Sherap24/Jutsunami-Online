@@ -1,5 +1,5 @@
 import { Rooms, silent, type Peer, type Room } from '../server/rooms'
-import type { ServerEvent } from '../shared'
+import { maxMessage, type ServerEvent } from '../shared'
 
 export const lightPing = '{"type":"ping"}'
 export const lightPong = '{"type":"pong"}'
@@ -75,12 +75,16 @@ export class RoomHost {
     return !room ? 'missing' : room.sessions[1] ? 'full' : 'open'
   }
 
+  seated(token: unknown) {
+    return this.rooms?.seated(token) ?? false
+  }
+
   message(socket: Socket, data: unknown, now: number) {
     const heard = this.heard.get(socket) ?? { at: now, window: now, count: 0 }
     this.heard.set(socket, heard)
     heard.at = now
     if (now - heard.window >= 1000) Object.assign(heard, { window: now, count: 0 })
-    if (typeof data !== 'string' || data.length > 1024 || ++heard.count > 30)
+    if (typeof data !== 'string' || data.length > maxMessage || ++heard.count > 30)
       return this.drop(socket, now, 1008)
     let event: Record<string, unknown>
     try {

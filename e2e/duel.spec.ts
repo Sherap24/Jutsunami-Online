@@ -1,9 +1,14 @@
 import { expect, test, type Page } from '@playwright/test'
 import { arms, hand, upturned } from '../tests/hand'
-import { cutaways, type Match } from '../shared'
+import { cutaways, signs, type Match, type Sign } from '../shared'
 
 const mobile = { width: 390, height: 844 }
 const button = (page: Page, name: RegExp) => page.getByRole('button', { name })
+async function signAt(page: Page, step: number) {
+  const slot = page.locator('.sequence > div').nth(step)
+  await expect(slot).toHaveAttribute('data-sign', /./)
+  return (await slot.getAttribute('data-sign')) as Sign
+}
 
 async function capture(page: Page, name: string) {
   await page.evaluate(() => document.fonts.ready.then(() => undefined))
@@ -85,18 +90,16 @@ test('two independent players resume, trade hits, agree on a KO and rematch', as
   // Follow only the visible prompts. No mocked sockets, timers, HP, or match state.
   const keys = { palm: '1', fist: '2', peace: '3', '67': '4' }
   async function hit(attacker: Page, steps: number) {
-    const prompt = attacker.getByTestId('prompt')
-    const readCombo = (page: Page) =>
-      page
-        .locator('.sequence [data-sign]')
-        .evaluateAll((els) => els.map((el) => el.getAttribute('data-sign')))
-    const combo = await readCombo(host)
-    expect(combo).toHaveLength(steps)
-    expect(await readCombo(guest)).toEqual(combo)
-    for (const sign of combo) {
-      if (!sign || !(sign in keys)) throw new Error('Unknown prompt')
-      await expect(prompt).toHaveAttribute('data-sign', sign)
-      await attacker.keyboard.press(keys[sign as keyof typeof keys])
+    // Only the current sign is in the page. The next one appears after it lands.
+    for (const page of [host, guest]) {
+      await expect(page.locator('.sequence > div')).toHaveCount(steps)
+      await expect(page.locator('.sequence [data-sign]')).toHaveCount(1)
+    }
+    expect(await signAt(host, 0)).toBe(await signAt(guest, 0))
+    for (let step = 0; step < steps; step++) {
+      const sign = await signAt(attacker, step)
+      await expect(attacker.locator('.sequence [data-sign]')).toHaveCount(step + 1)
+      await attacker.keyboard.press(keys[sign])
     }
     await phase('attack')
     const [first, second] = await Promise.all(
@@ -299,11 +302,9 @@ test('synthetic landmarks drive both workers through a full duel, including the 
   }
   for (const round of [1, 2, 3]) {
     await expect(page.locator('[data-phase=battle]')).toBeVisible()
-    const signs = await page
-      .locator('.sequence [data-sign]')
-      .evaluateAll((els) => els.map((el) => el.getAttribute('data-sign')))
-    for (const sign of signs) {
-      await expect(page.getByTestId('prompt')).toHaveAttribute('data-sign', sign!)
+    const steps = await page.locator('.sequence > div').count()
+    for (let step = 0; step < steps; step++) {
+      const sign = await signAt(page, step)
       if (sign === '67') {
         const swap = (dy: number) =>
           pose(page, upturned(0.26, 0.5 + dy), upturned(0.74, 0.5 - dy, -1))
@@ -722,11 +723,9 @@ test.describe('camera recovery', () => {
     expect(page.url()).toBe(invite)
     for (let round = 1; round <= 3; round++) {
       await expect(guest.locator('[data-phase=battle]')).toBeVisible()
-      const combo = await guest
-        .locator('.sequence [data-sign]')
-        .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-sign')!))
-      for (const sign of combo)
-        await guest.keyboard.press(String(['palm', 'fist', 'peace', '67'].indexOf(sign) + 1))
+      const steps = await guest.locator('.sequence > div').count()
+      for (let step = 0; step < steps; step++)
+        await guest.keyboard.press(String(signs.indexOf(await signAt(guest, step)) + 1))
       await expect(guest.locator('[data-phase=attack]')).toBeVisible()
     }
     await button(page, /rematch/i).click()

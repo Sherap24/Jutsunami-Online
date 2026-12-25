@@ -56,16 +56,20 @@ for (const transport of ['ws', 'http']) {
       for (round = 1; round <= 3; round++) {
         attempt = 0
         for (const p of [page, guest]) await expect(p.locator('[data-phase=battle]')).toBeVisible()
-        const combo = await page
-          .locator('.sequence [data-sign]')
-          .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-sign') as Sign))
-        const inputs = combo.flatMap((s) => (s === '67' ? alternative : [s]))
+        const slots = page.locator('.sequence > div')
+        const steps = await slots.count()
         const start = Date.now()
-        for (const [i, sign] of inputs.entries()) {
-          if (i) await wait(start + i * 300 - Date.now())
-          await page.keyboard.press(String(signs.indexOf(sign) + 1))
-          if (i === 0 && rtt >= 400)
-            await expect.soft(page.locator('.sequence .done')).toHaveCount(1, { timeout: 180 })
+        let i = 0
+        for (let step = 0; step < steps; step++) {
+          // Each sign is revealed locally, without waiting for the server.
+          await expect(slots.nth(step)).toHaveAttribute('data-sign', /./, { timeout: 180 })
+          const next = (await slots.nth(step).getAttribute('data-sign')) as Sign
+          for (const sign of next === '67' ? alternative : [next]) {
+            if (i) await wait(Math.max(0, start + i * 300 - Date.now()))
+            await page.keyboard.press(String(signs.indexOf(sign) + 1))
+            if (i++ === 0 && rtt >= 400)
+              await expect.soft(page.locator('.sequence .done')).toHaveCount(1, { timeout: 180 })
+          }
         }
         for (const p of [guest, page]) {
           await expect(p.getByTestId('hp-1')).toHaveText(['', '66 HP', '32 HP', '0 HP'][round], {

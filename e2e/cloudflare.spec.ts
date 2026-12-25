@@ -1,51 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
+import { button, fakeTracking, prepare, winRound } from './players'
 
 // The Cloudflare edition on its local runtime. The game, socket, room and storage
-// are real. Only hand tracking is replaced, by a worker that reports chosen signs.
+// are real.
 test.use({ baseURL: 'http://127.0.0.1:4176' })
-
-const button = (page: Page, name: RegExp) => page.getByRole('button', { name })
-
-async function fakeTracking(page: Page) {
-  await page.context().grantPermissions(['camera'])
-  await page.route('**/assets/worker-*.js', (route) =>
-    route.fulfill({
-      contentType: 'application/javascript',
-      body: `let next = 'palm'
-        new BroadcastChannel('signs').onmessage = (e) => { next = e.data }
-        self.onmessage = ({ data }) => {
-          data.bitmap.close()
-          const frame = { hands: 1, candidate: next, activated: next, progress: 1, hint: '' }
-          next = null
-          self.postMessage({ frame, turn: data.turn })
-        }
-        self.postMessage({ ready: true })`,
-    }),
-  )
-}
-async function sign(page: Page, name: string) {
-  await page.evaluate((value) => {
-    const channel = new BroadcastChannel('signs')
-    channel.postMessage(value)
-    channel.close()
-  }, name)
-}
-async function prepare(page: Page, name: string) {
-  await page.getByLabel('Player name').fill(name)
-  await button(page, /enable camera/i).click()
-  await expect(page.getByText(/calibrated!/i)).toBeVisible()
-}
-async function winRound(page: Page) {
-  await expect(page.locator('[data-phase=battle]')).toBeVisible()
-  const combo = await page
-    .locator('.sequence [data-sign]')
-    .evaluateAll((els) => els.map((el) => el.getAttribute('data-sign')!))
-  for (const name of combo) {
-    await expect(page.getByTestId('prompt')).toHaveAttribute('data-sign', name)
-    await sign(page, name)
-  }
-  await expect(page.locator('[data-phase=attack]')).toBeVisible()
-}
 
 test('two players finish a match, survive a reload and rematch on Cloudflare', async ({
   page,
@@ -68,6 +26,20 @@ test('two players finish a match, survive a reload and rematch on Cloudflare', a
   await late.goto('/?room=AAAAAAAAAA')
   await expect(late.getByText('Room unavailable')).toBeVisible()
   await late.close()
+
+  // Video relay credentials cost the owner money, so they need a seat in the room.
+  const relay = (player: Page, token?: string) =>
+    player.evaluate(async (guess) => {
+      const room = new URLSearchParams(location.search).get('room')
+      const response = await fetch('/api/ice', {
+        method: 'POST',
+        body: JSON.stringify({ room, token: guess ?? sessionStorage.getItem('seat:' + room) }),
+      })
+      return { status: response.status, body: await response.json() }
+    }, token)
+  for (const player of [page, rival])
+    expect(await relay(player)).toEqual({ status: 200, body: { iceServers: [] } })
+  expect((await relay(page, crypto.randomUUID())).status).toBe(403)
 
   for (const player of [page, rival]) await button(player, /ready up/i).click()
   await winRound(page)
