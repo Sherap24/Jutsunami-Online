@@ -160,7 +160,7 @@ test('synthetic palm landmarks unlock setup and invalid room releases camera', a
   await syntheticHands(page)
   const sent: string[] = []
   page.on('websocket', (socket) => {
-    if (socket.url().endsWith('/ws')) socket.on('framesent', (e) => sent.push(String(e.payload)))
+    if (/\/ws(\?|$)/.test(socket.url())) socket.on('framesent', (e) => sent.push(String(e.payload)))
   })
   await page.goto('/?room=NOTAROOM')
   await page.getByLabel('Player name').fill('Tester')
@@ -278,7 +278,8 @@ test('synthetic landmarks drive both workers through a full duel, including the 
   const rival = await browser.newPage()
   const frames: string[] = []
   page.on('websocket', (socket) => {
-    if (socket.url().endsWith('/ws')) socket.on('framesent', (e) => frames.push(String(e.payload)))
+    if (/\/ws(\?|$)/.test(socket.url()))
+      socket.on('framesent', (e) => frames.push(String(e.payload)))
   })
   async function pose(target: Page, ...hands: ReturnType<typeof hand>[]) {
     await target.evaluate((data) => {
@@ -409,7 +410,7 @@ test('held countdown sign registers once within 400 ms in rounds one and two', a
   const guest = await browser.newPage()
   const firstSteps: string[] = []
   page.on('websocket', (socket) => {
-    if (socket.url().endsWith('/ws'))
+    if (/\/ws(\?|$)/.test(socket.url()))
       socket.on('framesent', ({ payload }) => {
         const event = JSON.parse(String(payload))
         if (event.type === 'sign' && event.index === 0) firstSteps.push(event.turn)

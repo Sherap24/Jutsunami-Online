@@ -47,4 +47,8 @@ Imported the ten game commits into Sherap24/Jutsunami-Online. The game tree at 8
 
 ## Hidden combos
 
-- Duels and practice reveal one sign at a time. A host-selected Memory mode shows the combo only during the countdown. All 53 Node tests and 30 Chromium scenarios passed, including Memory over WebSocket and HTTP. Untested with physical cameras.
+- Duels and practice reveal one sign at a time. A host-selected Memory mode shows the combo only during the countdown. All 61 Node tests and 31 Chromium scenarios passed after merging the Cloudflare edition, including Memory over WebSocket and HTTP. Untested with physical cameras.
+
+## Cloudflare edition
+
+- Added an optional edition with one Durable Object per duel and WebSockets. Unit tests wipe the room's memory before every event. A browser test plays a match, reload and rematch on Cloudflare's local runtime. On that runtime, 300 simultaneous matches all finished. Not deployed, and real network behaviour is untested.

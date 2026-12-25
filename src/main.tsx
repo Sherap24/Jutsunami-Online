@@ -149,7 +149,11 @@ function App() {
   const inRoom = mode === 'online'
   const setup = mode === 'setup'
   const checkingInvite =
-    import.meta.env.VITE_ROOM_HTTP === '1' && setup && !!room && !resume && confirmedRoom !== room
+    (import.meta.env.VITE_ROOM_HTTP === '1' || import.meta.env.MODE === 'cloudflare') &&
+    setup &&
+    !!room &&
+    !resume &&
+    confirmedRoom !== room
   useEffect(() => {
     if (setup && !checkingInvite && !sim) preloadVision()
   }, [setup, checkingInvite])

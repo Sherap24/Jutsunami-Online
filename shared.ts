@@ -41,12 +41,13 @@ export type ClientEvent =
   | { type: 'mode'; value: Mode }
   | { type: 'sign'; turn: string; index: number; signs: Sign[] }
   | { type: 'leave' }
-  | { type: 'ping'; at: number }
+  | { type: 'ping'; at?: number }
 export type ServerEvent =
   | { type: 'welcome'; room: string; seat: Seat; token: string }
   | { type: 'state'; state: Match; now: number }
   | { type: 'error'; message: string }
   | { type: 'pong'; at: number; now: number }
+  | { type: 'pong'; at?: undefined }
 
 // The longest turn is four inputs, including the one-handed Six Seven route.
 export function readSigns(

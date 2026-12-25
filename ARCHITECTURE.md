@@ -24,6 +24,10 @@ The host picks a mode in the lobby or on the results screen. Changing it withdra
 
 The full sequence still reaches both browsers. Waiting for the server to reveal each sign would add a round trip per sign and favour the faster connection. A modified client can therefore read ahead. The page itself, including labels for screen readers, never contains a hidden sign.
 
+## Cloudflare edition
+
+The same rules also run as one Durable Object per duel, with WebSockets and no polling. See [CLOUDFLARE.md](CLOUDFLARE.md).
+
 ## Attack selection
 
 The room chooses a random starting index into the list of comedy attacks. Rounds one and two take consecutive entries. A rematch advances the starting index by two, so the unused third gag opens the next duel. Resuming a turn keeps the assigned attack. From round three onward, Six Seven and Aura Overload alternate. The server sends the attack name and actual damage to both players. Each browser renders its own 2.5-second effect and synthesized audio. Skipping motion or muting sound has no effect on hit resolution.
