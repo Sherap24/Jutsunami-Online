@@ -1,5 +1,5 @@
 import { advanceSign, cutaways, modes, readSigns, signIndex } from '../shared'
-import type { Fighter, Match, Seat, ServerEvent, Sign } from '../shared'
+import type { Fighter, Match, Seat, ServerEvent, Sign, Signal } from '../shared'
 
 // Public state is serialized as a whole. Seat credentials and connections stay separate.
 export type Peer = (event: ServerEvent) => void
@@ -217,6 +217,11 @@ export class Rooms {
     return this.rooms.values().next().value
   }
 
+  /** Whether this token belongs to a player in the room. */
+  seated(token: unknown) {
+    return !!this.only?.sessions.some((s) => s && s.token === token)
+  }
+
   /** When this room next changes without input. */
   deadline(room: Room) {
     return Math.min(
@@ -257,6 +262,7 @@ export class Rooms {
     player.online = false
     player.ready = false
     player.rematch = false
+    player.video = false
     // An earned hit (including a KO) still resolves during a disconnect.
     if (['countdown', 'battle', 'paused'].includes(room.state.phase)) pause(room)
     broadcast(room, now)
@@ -283,8 +289,18 @@ export class Rooms {
       this.active.delete(peer)
       return this.close(room, now)
     }
+    if (event.type === 'signal') {
+      // Both players must have agreed. Nothing here is saved or broadcast.
+      if (event.data && typeof event.data === 'object' && state.players.every((p) => p?.video))
+        room.sessions[1 - seat]!.peer?.({ type: 'signal', data: event.data as Signal })
+      return
+    }
     if (event.type === 'sign') {
       if (!play(room, seat, event, now)) return
+    } else if (event.type === 'video') {
+      const player = state.players[seat]!
+      if (typeof event.value !== 'boolean' || event.value === (player.video ?? false)) return
+      player.video = event.value
     } else if (event.type === 'mode') {
       const mode = modes.find((m) => m === event.value)
       if (seat !== 0 || !mode || mode === (state.mode ?? 'next')) return
@@ -299,9 +315,10 @@ export class Rooms {
       if (player[vote] === event.value) return
       player[vote] = event.value
       if (state.players.every((p) => p?.online && p[vote])) {
+        const [host, guest] = state.players
         state.players = [
-          fighter(state.players[0]!.name, this.maxHp),
-          fighter(state.players[1]!.name, this.maxHp),
+          { ...fighter(host!.name, this.maxHp), video: host!.video },
+          { ...fighter(guest!.name, this.maxHp), video: guest!.video },
         ]
         if (vote === 'rematch') room.opener = (room.opener + 2) % cutaways.length
         state.round = 0

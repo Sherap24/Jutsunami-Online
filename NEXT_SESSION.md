@@ -16,7 +16,7 @@ npm run dev
 
 Visit http://localhost:3000. For a camera-free development duel, open /?sim=1 and open the copied invitation in a second browser profile with &sim=1 appended. Press 1 for palm, 2 for fist, 3 for peace and 4 for Six Seven. Production strips this shortcut. Stop the dev server before release checks.
 
-- Run `npm run e2e` for a production build, type check and eight Chromium scenarios on ports 4173 and 4174. Install Chromium with `npx playwright install chromium` if there is no system Chromium.
+- Run `npm run e2e` for a production build, type check and the Chromium scenarios on ports 4173 to 4176. Install Chromium with `npx playwright install chromium` if there is no system Chromium.
 - Run `npm run build:site` separately in a clean checkout for the hosted edition. Both builds write under dist. For Node production, run `npm run build` before `npm start`.
 - [Architecture](ARCHITECTURE.md) explains the rules. Start with shared.ts and server/rooms.ts for combat, src/main.tsx and src/Combat.tsx for the UI, and src/vision/evidence.ts, swap.ts, gate.ts and worker.ts for recognition.
 
@@ -34,4 +34,5 @@ Not deployed. [CLOUDFLARE.md](CLOUDFLARE.md) covers the owner's launch steps, fr
 
 1. Two friends on physical cameras should try Practice → Six Seven, then a complete duel and rematch. Small alternating palms-up movements were sometimes missed. The latest release reduced the crossing requirement to 9% and added a minimum contribution from each wrist. See [synthetic tests and limitations](SIX_SEVEN.md). Check false hits as well as misses and preserve smooth frame rates.
 2. Test iOS Safari, Android Chrome, background recovery and high latency. The public service passed a synthetic two-seat match and rematch. The 100-room admission cap is a guardrail. Larger traffic still needs staged load testing.
-3. Preserve the original fox and tiger and the five short comedy attacks. Prioritize competitive 1v1. Synchronized 2v2 is deferred. See [ROADMAP.md](ROADMAP.md) and [verification history](SPRINT_PROGRESS.md).
+3. Try live video between two real phones on different networks, with and without the relay in [CLOUDFLARE.md](CLOUDFLARE.md#video-relay). Watch hand tracking speed and heat while both cameras send. Matching strangers is deliberately not built.
+4. Preserve the original fox and tiger and the five short comedy attacks. Prioritize competitive 1v1. Synchronized 2v2 is deferred. See [ROADMAP.md](ROADMAP.md) and [verification history](SPRINT_PROGRESS.md).

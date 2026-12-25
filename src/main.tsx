@@ -17,10 +17,12 @@ import {
   Wifi,
   ShieldCheck,
   CircleHelp,
+  VideoOff,
 } from 'lucide-react'
 import { type Sign, signs, alternative } from '../shared'
 import { Home, Tutorial, Demo } from './Home'
-import { Arena, Practice, Lobby, Results } from './Combat'
+import { Arena, Practice, Lobby, Results, type Call } from './Combat'
+import { videoSupported } from './video'
 import { Duel, initial, tokenFor } from './client'
 import { Hand, labels, tips } from './signs'
 import { chime, sound } from './audio'
@@ -131,6 +133,7 @@ function App() {
   )
   const [problem, setProblem] = useState('')
   const [frame, setFrame] = useState<Frame>()
+  const [own, setOwn] = useState<MediaStream>()
   const [calibrated, calibrate] = useState(sim)
   const [lesson, setLesson] = useState<Sign>('palm')
   const [learned, setLearned] = useState<Sign[]>([])
@@ -232,6 +235,10 @@ function App() {
         () => tracking.current,
         () => duel.current?.battleTurn,
         setCamera,
+        (track) => {
+          setOwn(track ? new MediaStream([track]) : undefined)
+          duel.current?.video.setTrack(track)
+        },
       )
     } catch (e) {
       if (controller.signal.aborted) return
@@ -272,6 +279,7 @@ function App() {
     duel.current?.stop()
     setConnection(initial)
     duel.current = new Duel(name.trim(), code, setConnection)
+    duel.current.video.setTrack(own?.getVideoTracks()[0] ?? null)
     setMode('online')
   }
   function toggle() {
@@ -305,6 +313,13 @@ function App() {
       : expected && frame?.candidate && expected !== frame.candidate && expected !== '67'
         ? 'Try ' + labels[expected].toLowerCase() + ' next'
         : frame?.hint
+  const sharing = connection.video !== 'off'
+  const call: Call = {
+    status: connection.video,
+    own,
+    rival: connection.rival,
+    toggle: () => duel.current?.video.want(!sharing),
+  }
   const onlineBattle = inRoom && match && !['lobby', 'results', 'left'].includes(match.phase)
   const showCamera =
     mode !== 'home' &&
@@ -347,6 +362,16 @@ function App() {
             >
               <Camera />
             </span>
+          )}
+          {inRoom && !ended && sharing && (
+            <button
+              className="icon sharing"
+              aria-label="Stop sharing video"
+              title="Stop sharing video"
+              onClick={call.toggle}
+            >
+              <VideoOff />
+            </button>
           )}
           {inRoom && !ended && (
             <span className="status">
@@ -440,7 +465,9 @@ function App() {
           {setup && (
             <small className="privacy">
               <ShieldCheck />
-              Video stays on your device. No microphone needed.
+              {videoSupported && !solo
+                ? 'Your video stays on your device unless you turn on live video in the lobby. No microphone needed.'
+                : 'Video stays on your device. No microphone needed.'}
             </small>
           )}
         </section>
@@ -538,6 +565,7 @@ function App() {
               match={match}
               seat={seat}
               cameraReady={camera === 'ready'}
+              call={call}
               setMode={(value) => duel.current?.send({ type: 'mode', value })}
               ready={() =>
                 duel.current?.send({ type: 'ready', value: !match.players[seat]?.ready })
@@ -548,6 +576,7 @@ function App() {
               match={match}
               seat={seat}
               cameraReady={camera === 'ready'}
+              call={call}
               setMode={(value) => duel.current?.send({ type: 'mode', value })}
               rematch={() =>
                 duel.current?.send({ type: 'rematch', value: !match.players[seat]?.rematch })
@@ -558,7 +587,7 @@ function App() {
               }}
             />
           ) : (
-            <Arena match={match} seat={seat} offset={offset} />
+            <Arena match={match} seat={seat} offset={offset} call={call} />
           ))}
       </div>
       <dialog

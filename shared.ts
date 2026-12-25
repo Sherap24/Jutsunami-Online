@@ -18,6 +18,7 @@ export type Fighter = {
   hits: number
   fastest: number | null // milliseconds
   rematch: boolean
+  video?: boolean // agreed to share live video
 }
 export type Match = {
   room: string
@@ -33,12 +34,22 @@ export type Match = {
   winner: Seat | null // attacker during attack, victor during results
   damage: number // last hit
 }
+// Connection details for live video. The server passes them on and never stores them.
+export type Signal = {
+  id: string // one connection attempt
+  description?: { type: 'offer' | 'answer'; sdp: string }
+  candidates?: { candidate?: string; sdpMid?: string | null; sdpMLineIndex?: number | null }[]
+}
+// Fits a video offer. Everything else a player sends is far smaller.
+export const maxMessage = 16 * 1024
 export type ClientEvent =
   | { type: 'create'; name: string }
   | { type: 'join'; name: string; room: string; token?: string }
   | { type: 'resume'; room: string; token: string }
   | { type: 'ready' | 'rematch'; value: boolean }
   | { type: 'mode'; value: Mode }
+  | { type: 'video'; value: boolean }
+  | { type: 'signal'; data: Signal }
   | { type: 'sign'; turn: string; index: number; signs: Sign[] }
   | { type: 'leave' }
   | { type: 'ping'; at?: number }
@@ -46,6 +57,7 @@ export type ServerEvent =
   | { type: 'welcome'; room: string; seat: Seat; token: string }
   | { type: 'state'; state: Match; now: number }
   | { type: 'error'; message: string }
+  | { type: 'signal'; data: Signal }
   | { type: 'pong'; at: number; now: number }
   | { type: 'pong'; at?: undefined }
 

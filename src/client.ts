@@ -1,5 +1,6 @@
 import { advanceSign, signIndex } from '../shared'
 import { HttpTransport } from './http'
+import { LiveVideo, type VideoStatus } from './video'
 import type { ClientEvent, ServerEvent, Seat, Match, Sign } from '../shared'
 
 export const invite = (room: string) => location.origin + '/?room=' + room
@@ -11,10 +12,23 @@ export type Connection = {
   offset: number
   rtt: number
   error?: string
+  video: VideoStatus
+  rival?: MediaStream
 }
-export const initial: Connection = { seat: 0, status: 'Connecting…', offset: 0, rtt: 0 }
+export const initial: Connection = {
+  video: 'off',
+  seat: 0,
+  status: 'Connecting…',
+  offset: 0,
+  rtt: 0,
+}
 
 export class Duel {
+  readonly video = new LiveVideo(
+    (event) => this.send(event),
+    (video, rival) => this.publish({ video, rival }),
+    () => (this.hello.type === 'resume' ? this.hello : undefined),
+  )
   private http?: HttpTransport
   private ws?: WebSocket
   private timer?: number
@@ -105,11 +119,16 @@ export class Duel {
         history.replaceState(null, '', invite(room))
         this.hello = { type: 'resume', room, token }
         this.publish({ seat, status: 'Online' })
+        this.video.welcome()
         break
       }
       case 'state':
         this.reconcile(event.state)
+        this.video.sync(event.state, this.state.seat)
         if (event.state.phase === 'left') this.stop(false)
+        break
+      case 'signal':
+        this.video.signal(event.data)
         break
       case 'error':
         this.publish({ error: event.message })
@@ -177,6 +196,7 @@ export class Duel {
     if (this.http) this.http.stop(leave)
     else if (leave) this.send({ type: 'leave' })
     this.stopped = true
+    this.video.close()
     if (this.hello.type === 'resume') sessionStorage.removeItem('seat:' + this.hello.room)
     clearInterval(this.timer)
     clearTimeout(this.retry)

@@ -239,6 +239,84 @@ input:not([type='checkbox']) {
 .sequence .mystery {
   font: 43px/1 var(--comic);
 }
+.picture {
+  position: relative;
+  overflow: hidden;
+  background: #080912;
+}
+.picture video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.picture.own video {
+  transform: scaleX(-1);
+}
+.picture span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  background: #080912;
+  color: #c5c4d7;
+}
+.slot > .picture {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+}
+.fighter > .picture {
+  width: min(86%, 56vh);
+  aspect-ratio: 4/3;
+  max-height: 88%;
+  margin: auto;
+  border: 3px solid var(--team);
+}
+.finish {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.finish img {
+  margin-inline: 0;
+}
+.finish .picture {
+  width: min(44vw, 28vh);
+  aspect-ratio: 4/3;
+  border: 2px solid var(--gold);
+}
+.sharing {
+  color: var(--fire);
+}
+.options {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+}
+.options > div {
+  flex: 1;
+  max-width: 340px;
+  align-content: start;
+}
+.videoPanel {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  margin: 14px 0;
+}
+.videoPanel button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--ice);
+  color: var(--ice);
+  background: #191a2b;
+  font: 700 16px var(--narrow);
+}
 .modes {
   display: grid;
   gap: 8px;
@@ -755,6 +833,20 @@ dialog .cta {
   }
   .fighter.p1 {
     right: -13%;
+  }
+  .fighter.p0:has(.picture) {
+    left: 0;
+  }
+  .fighter.p1:has(.picture) {
+    right: 0;
+  }
+  .fighter > .picture {
+    width: 94%;
+  }
+  .options {
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
   }
   .prompts {
     margin: 10px auto 0;

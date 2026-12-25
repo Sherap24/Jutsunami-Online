@@ -24,6 +24,16 @@ The host picks a mode in the lobby or on the results screen. Changing it withdra
 
 The full sequence still reaches both browsers. Waiting for the server to reveal each sign would add a round trip per sign and favour the faster connection. A modified client can therefore read ahead. The page itself, including labels for screen readers, never contains a hidden sign.
 
+## Live video
+
+Friends can see each other in the lobby, duel and results. `src/video.ts` runs one silent WebRTC call while both players have it turned on. Either can stop at once, and a reload always asks again. The host makes each offer. Three attempts of 15 seconds each run before the game says video failed. The duel never waits for video.
+
+- The room keeps only each player's yes or no. It passes connection details between the two players and never saves them.
+- Camera recovery replaces the track inside the same call.
+- Sending is capped at 600 kbps and 20 frames a second to leave phones room for hand tracking.
+- Directly connected players can learn each other's IP address. That is acceptable between invited friends, not between strangers.
+- The Sites edition polls over HTTP and has no live video.
+
 ## Cloudflare edition
 
 The same rules also run as one Durable Object per duel, with WebSockets and no polling. See [CLOUDFLARE.md](CLOUDFLARE.md).

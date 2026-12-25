@@ -372,3 +372,41 @@ test('memory mode gives every round the full countdown', () => {
     assert.equal(a.state.until - end, wait)
   }
 })
+
+test('video details pass between two players only while both agree', () => {
+  const rooms = new Rooms(34)
+  const a = peer(),
+    b = peer()
+  const heard: unknown[] = []
+  const listen = (event: Parameters<typeof b.send>[0]) => {
+    if (event.type === 'signal') heard.push(event.data)
+    b.send(event)
+  }
+  const data = { id: 'one', description: { type: 'offer', sdp: 'v=0' } }
+  rooms.receive(a.send, { type: 'create', name: 'Ada' }, 0)
+  rooms.receive(listen, { type: 'join', name: 'Bob', room: a.state.room }, 0)
+  const { token } = rooms.only!.sessions[1]!
+  rooms.receive(a.send, { type: 'signal', data }, 0)
+  rooms.receive(a.send, { type: 'video', value: true }, 0)
+  rooms.receive(a.send, { type: 'video', value: 'yes' }, 0)
+  rooms.receive(a.send, { type: 'signal', data }, 0)
+  assert.equal(b.state.players[0]?.video, true)
+  assert.deepEqual(heard, [])
+  rooms.receive(listen, { type: 'video', value: true }, 0)
+  rooms.receive(a.send, { type: 'signal', data }, 0)
+  assert.deepEqual(heard, [data])
+  assert.ok(!JSON.stringify(rooms.only).includes('v=0'))
+
+  for (const p of [a.send, listen]) rooms.receive(p, { type: 'ready', value: true }, 1)
+  assert.equal(a.state.phase, 'countdown')
+  assert.deepEqual(
+    a.state.players.map((p) => p?.video),
+    [true, true],
+  )
+  // A returning browser has to agree again.
+  rooms.disconnect(listen, 2)
+  rooms.receive(listen, { type: 'resume', room: a.state.room, token }, 3)
+  assert.equal(a.state.players[1]?.video, false)
+  rooms.receive(a.send, { type: 'signal', data }, 4)
+  assert.equal(heard.length, 1)
+})

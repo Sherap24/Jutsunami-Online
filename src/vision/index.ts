@@ -17,6 +17,7 @@ export async function startCamera(
   tracking: () => Tracking,
   battleTurn: () => string | undefined,
   onLoading: (stage: 'loading' | 'downloading') => void,
+  onTrack: (track: MediaStreamTrack | null) => void,
 ): Promise<void> {
   signal.throwIfAborted()
   if (!navigator.mediaDevices?.getUserMedia) {
@@ -42,6 +43,7 @@ export async function startCamera(
     track.removeEventListener('mute', recover)
     stream.getTracks().forEach((t) => t.stop())
     if (video.srcObject === stream) video.srcObject = null
+    onTrack(null)
   }
   function stop() {
     if (closed) return
@@ -74,6 +76,7 @@ export async function startCamera(
     track.addEventListener('ended', disconnected)
     track.addEventListener('mute', recover)
     video.srcObject = stream
+    onTrack(track)
     previousTime = -1
     observed = video.currentTime
     play()

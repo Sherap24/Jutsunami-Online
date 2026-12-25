@@ -52,3 +52,8 @@ Imported the ten game commits into Sherap24/Jutsunami-Online. The game tree at 8
 ## Cloudflare edition
 
 - Added an optional edition with one Durable Object per duel and WebSockets. Unit tests wipe the room's memory before every event. A browser test plays a match, reload and rematch on Cloudflare's local runtime. On that runtime, 300 simultaneous matches all finished. Not deployed, and real network behaviour is untested.
+
+## Live video
+
+- Invited friends can turn on silent video over WebSocket editions. Both must agree. A Chromium test with fake cameras covers consent, a full match, a dropped connection, a camera restart, stopping mid-duel and a reload, on Node and on Cloudflare's local runtime. The Cloudflare relay, real cameras, Safari and phone load are untested.
+- The Cloudflare room now answers a browser's close, which cut a ten-second reconnect wait.

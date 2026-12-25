@@ -5,13 +5,19 @@ import { lightPing, lightPong, RoomHost, type Attachment } from './room'
 interface Env {
   ROOMS: DurableObjectNamespace<DuelRoom>
   CREATES: RateLimit
+  // Optional secrets. Without them, video works only where players can connect directly.
+  TURN_KEY_ID?: string
+  TURN_KEY_API_TOKEN?: string
 }
 
 const failure = (message: string, status: number) =>
   Response.json({ events: [{ type: 'error', message }] }, { status })
 
+const HOUR = 3_600_000
+
 export class DuelRoom extends DurableObject<Env> {
   private host: RoomHost
+  private relay?: { at: number; servers: Promise<unknown> }
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
     // The runtime answers these without waking the room.
@@ -23,6 +29,17 @@ export class DuelRoom extends DurableObject<Env> {
   }
   status() {
     return this.host.status(Date.now())
+  }
+  // Relay traffic is billed to the owner, so only seated players get credentials.
+  async iceServers(token: unknown) {
+    if (!this.host.seated(token)) return null
+    const now = Date.now()
+    if (!this.relay || now - this.relay.at > HOUR)
+      this.relay = { at: now, servers: relayServers(this.env) }
+    const servers = await this.relay.servers
+    // Try again for the next request instead of remembering a failure.
+    if (!servers) this.relay = undefined
+    return JSON.stringify(servers ?? [])
   }
   fetch(request: Request) {
     const url = new URL(request.url)
@@ -40,12 +57,36 @@ export class DuelRoom extends DurableObject<Env> {
   }
   webSocketClose(socket: WebSocket) {
     this.host.closed(socket, Date.now())
+    // Without this reply, the browser waits ten seconds before it reconnects.
+    socket.close()
   }
   webSocketError(socket: WebSocket) {
     this.host.closed(socket, Date.now())
   }
   alarm() {
     this.host.alarm(Date.now())
+  }
+}
+
+async function relayServers(env: Env) {
+  if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) return
+  try {
+    const response = await fetch(
+      `https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + env.TURN_KEY_API_TOKEN,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ ttl: 4 * 3600 }),
+        signal: AbortSignal.timeout(3000),
+      },
+    )
+    if (!response.ok) throw new Error('status ' + response.status)
+    return (await response.json<{ iceServers: unknown }>()).iceServers
+  } catch (error) {
+    console.error('Video relay unavailable:', error)
   }
 }
 
@@ -98,12 +139,22 @@ async function check(request: Request, env: Env) {
   return Response.json({ available: true })
 }
 
+async function ice(request: Request, env: Env) {
+  const input = await request.json<{ room?: unknown; token?: unknown }>().catch(() => null)
+  const servers = isRoomCode(input?.room)
+    ? await env.ROOMS.get(env.ROOMS.idFromName(input.room)).iceServers(input.token)
+    : null
+  if (servers === null) return failure('Join the room first.', 403)
+  return Response.json({ iceServers: JSON.parse(servers) })
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url)
     if (url.pathname === '/ws') return connect(request, env, url)
-    if (url.pathname === '/api/duel' && request.method === 'POST') {
-      const response = await check(request, env)
+    const answer = { '/api/duel': check, '/api/ice': ice }[url.pathname]
+    if (answer && request.method === 'POST') {
+      const response = await answer(request, env)
       response.headers.set('Cache-Control', 'no-store')
       return response
     }

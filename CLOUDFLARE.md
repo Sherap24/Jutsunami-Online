@@ -29,6 +29,17 @@ Rooms where nobody joins, long waits and reconnects use some of the same allowan
 
 On one development machine, 300 matches ran at the same time with every match finishing. That shows the rooms are independent. It does not measure Cloudflare's network.
 
+## Video relay
+
+Live video usually runs straight between players. Some networks block that, and those pairs need a relay. Without one, the game says video could not connect and the duel carries on. To add it, create a TURN key under Realtime in the Cloudflare dashboard, then run:
+
+```sh
+npx wrangler secret put TURN_KEY_ID -c cloudflare/wrangler.jsonc
+npx wrangler secret put TURN_KEY_API_TOKEN -c cloudflare/wrangler.jsonc
+```
+
+Cloudflare includes 1,000 GB of [relay traffic](https://developers.cloudflare.com/realtime/turn/faq/) and then charges $0.05 per GB. This is separate from the Workers Free limits, so set a billing alert. Only seated players get relay credentials, which expire after four hours.
+
 ## How it works
 
 - `cloudflare/worker.ts` accepts `/ws`, checks the page origin, limits each address to about 12 new rooms a minute and passes the socket to the room named by the invite code. It also answers invite checks.
