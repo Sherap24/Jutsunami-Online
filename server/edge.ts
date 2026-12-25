@@ -1,6 +1,13 @@
 import { readSigns } from '../shared'
 import { cacheControl } from './cache'
-import { Rooms, isSeatToken, type RoomRecord, silenceLimit, LOBBY_REPLACEMENT_DELAY } from './rooms'
+import {
+  Rooms,
+  isRoomCode,
+  isSeatToken,
+  type RoomRecord,
+  silenceLimit,
+  LOBBY_REPLACEMENT_DELAY,
+} from './rooms'
 
 interface Statement {
   bind(...args: (number | string)[]): Omit<Statement, 'bind'>
@@ -102,8 +109,7 @@ async function handle(req: Request, db: Database) {
     return failure('Invalid seat.')
   const creating = type === 'create'
   const code = event.room ?? input.room
-  if (!creating && (typeof code !== 'string' || !/^[A-HJ-NP-Z2-9]{10}$/.test(code)))
-    return failure('Room not found or expired.', 404)
+  if (!creating && !isRoomCode(code)) return failure('Room not found or expired.', 404)
   if (creating && !(await admit(db, req, Date.now())))
     return failure('Too many new rooms. Try again in a minute.', 429)
   for (let attempt = 0; attempt < 5; attempt++) {

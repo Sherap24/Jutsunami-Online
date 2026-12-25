@@ -2,9 +2,9 @@ import { advanceSign, cutaways, readSigns, signIndex } from '../shared'
 import type { Fighter, Match, Seat, ServerEvent, Sign } from '../shared'
 
 // Public state is serialized as a whole. Seat credentials and connections stay separate.
-type Peer = (event: ServerEvent) => void
+export type Peer = (event: ServerEvent) => void
 type Session = { token: string; peer: Peer | null; expires: number }
-type Room = {
+export type Room = {
   state: Match
   sessions: [Session, Session?]
   idleUntil: number
@@ -18,6 +18,8 @@ const LOBBY_RECONNECT = 10 * 60_000
 const reconnectWindow = (phase: Match['phase']) => (phase === 'lobby' ? LOBBY_RECONNECT : RECONNECT)
 export const silenceLimit = (phase: Match['phase']) => OFFLINE + reconnectWindow(phase)
 export const LOBBY_REPLACEMENT_DELAY = OFFLINE + RECONNECT
+// How long a connected player may go without a sign of life on Cloudflare.
+export const silent = 15_000
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
 // Web Crypto works in Node and in the hosted worker.
@@ -31,6 +33,11 @@ export const isSeatToken = (token: unknown): token is string =>
   typeof token === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(token)
 const repeatsJoin = (room: Room, event: Record<string, unknown>) =>
   event.type === 'join' && isSeatToken(event.token) && room.sessions[1]?.token === event.token
+
+export const roomCode = (digits: number) =>
+  Array.from({ length: digits }, () => ALPHABET[randomInt(ALPHABET.length)]).join('')
+export const isRoomCode = (code: unknown): code is string =>
+  typeof code === 'string' && /^[A-HJ-NP-Z2-9]{10}$/.test(code)
 
 export type RoomRecord = {
   room: Room
@@ -132,6 +139,7 @@ export class Rooms {
   constructor(
     private readonly maxHp = 100,
     private readonly digits = 6,
+    private readonly code?: string,
   ) {
     if (!Number.isInteger(maxHp) || maxHp < 1 || maxHp > 1000) {
       throw new Error('START_HP must be an integer from 1 to 1000')
@@ -141,9 +149,7 @@ export class Rooms {
   private create(name: string): Room {
     let code: string
     do {
-      code = Array.from({ length: this.digits }, () => ALPHABET[randomInt(ALPHABET.length)]).join(
-        '',
-      )
+      code = this.code ?? roomCode(this.digits)
     } while (this.rooms.has(code))
     const state: Match = {
       room: code,
@@ -203,6 +209,39 @@ export class Rooms {
     for (const room of this.rooms.values()) this.advance(room, now)
   }
 
+  /** The room, where this instance hosts a single one. */
+  get only(): Room | undefined {
+    return this.rooms.values().next().value
+  }
+
+  /** When this room next changes without input. */
+  deadline(room: Room) {
+    return Math.min(
+      room.idleUntil,
+      room.state.until || Infinity,
+      ...room.sessions.map((s) => s!.expires),
+    )
+  }
+
+  /** Reload a saved room with the players who are still connected. */
+  restore(room: Room, peers: (Peer | null)[], now: number) {
+    this.rooms.set(room.state.room, room)
+    room.sessions.forEach((session, index) => {
+      const peer = peers[index]
+      const online = room.state.players[index]!.online
+      session!.peer = null
+      // JSON stores Infinity as null.
+      session!.expires ??= Infinity
+      if (!online) return
+      session!.peer = peer ?? (() => {})
+      this.active.set(session!.peer, { room, seat: index as Seat })
+    })
+    // A connection that ended while the room was unloaded counts as lost now.
+    room.sessions.forEach((session, index) => {
+      if (session!.peer && !peers[index]) this.disconnect(session!.peer, now)
+    })
+  }
+
   disconnect(peer: Peer, now: number) {
     const active = this.active.get(peer)
     if (!active) return
@@ -223,8 +262,11 @@ export class Rooms {
   receive(peer: Peer, message: unknown, now: number) {
     if (!message || typeof message !== 'object') return
     const event = message as Record<string, unknown>
-    if (event.type === 'ping' && typeof event.at === 'number' && Number.isFinite(event.at)) {
-      return peer({ type: 'pong', at: event.at, now })
+    if (event.type === 'ping') {
+      if (event.at === undefined) return peer({ type: 'pong' })
+      if (typeof event.at === 'number' && Number.isFinite(event.at))
+        return peer({ type: 'pong', at: event.at, now })
+      return
     }
     const active = this.active.get(peer)
     if (!active) return this.enter(peer, event, now)

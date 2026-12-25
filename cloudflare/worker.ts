@@ -1,0 +1,112 @@
+import { DurableObject } from 'cloudflare:workers'
+import { isRoomCode, roomCode } from '../server/rooms'
+import { lightPing, lightPong, RoomHost, type Attachment } from './room'
+
+interface Env {
+  ROOMS: DurableObjectNamespace<DuelRoom>
+  CREATES: RateLimit
+}
+
+const failure = (message: string, status: number) =>
+  Response.json({ events: [{ type: 'error', message }] }, { status })
+
+export class DuelRoom extends DurableObject<Env> {
+  private host: RoomHost
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env)
+    // The runtime answers these without waking the room.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(lightPing, lightPong))
+    this.host = new RoomHost(
+      ctx as unknown as ConstructorParameters<typeof RoomHost>[0],
+      Date.now(),
+    )
+  }
+  status() {
+    return this.host.status(Date.now())
+  }
+  fetch(request: Request) {
+    const url = new URL(request.url)
+    if (this.ctx.getWebSockets().length >= 8) return new Response('Room is busy', { status: 429 })
+    const { 0: client, 1: server } = new WebSocketPair()
+    this.ctx.acceptWebSocket(server)
+    server.serializeAttachment({
+      code: url.searchParams.get('room')!,
+      create: url.searchParams.has('create'),
+    } satisfies Attachment)
+    return new Response(null, { status: 101, webSocket: client })
+  }
+  webSocketMessage(socket: WebSocket, data: string | ArrayBuffer) {
+    this.host.message(socket, data, Date.now())
+  }
+  webSocketClose(socket: WebSocket) {
+    this.host.closed(socket, Date.now())
+  }
+  webSocketError(socket: WebSocket) {
+    this.host.closed(socket, Date.now())
+  }
+  alarm() {
+    this.host.alarm(Date.now())
+  }
+}
+
+// A browser cannot read a refused upgrade, so tell the player over a short-lived socket.
+function refuse(message: string) {
+  const { 0: client, 1: server } = new WebSocketPair()
+  server.accept()
+  server.send(JSON.stringify({ type: 'error', message }))
+  server.close(1000)
+  return new Response(null, { status: 101, webSocket: client })
+}
+
+async function connect(request: Request, env: Env, url: URL) {
+  if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket')
+    return new Response('Expected a WebSocket', { status: 426 })
+  if (request.headers.get('origin') !== url.origin)
+    return new Response('Open this game directly.', { status: 403 })
+  const room = url.searchParams.get('room')
+  if (room !== null) {
+    if (!isRoomCode(room)) return refuse('Room not found or expired.')
+    return env.ROOMS.get(env.ROOMS.idFromName(room)).fetch(
+      new Request(url.origin + '/ws?room=' + room, request),
+    )
+  }
+  const key = request.headers.get('cf-connecting-ip') ?? 'shared'
+  if (!(await env.CREATES.limit({ key })).success)
+    return refuse('Too many new rooms. Try again in a minute.')
+  const code = roomCode(10)
+  try {
+    return await env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(
+      new Request(url.origin + '/ws?create&room=' + code, request),
+    )
+  } catch {
+    return refuse('The game server is busy. Please try again later.')
+  }
+}
+
+// The page asks whether an invite works before it asks for the camera.
+async function check(request: Request, env: Env) {
+  const input = await request
+    .json<{ event?: { type?: string; room?: unknown } }>()
+    .catch(() => null)
+  const room = input?.event?.room
+  if (input?.event?.type !== 'check') return failure('Unknown room command.', 400)
+  const status = isRoomCode(room)
+    ? await env.ROOMS.get(env.ROOMS.idFromName(room)).status()
+    : 'missing'
+  if (status === 'missing') return failure('Room not found or expired.', 404)
+  if (status === 'full') return failure('This room is full.', 409)
+  return Response.json({ available: true })
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url)
+    if (url.pathname === '/ws') return connect(request, env, url)
+    if (url.pathname === '/api/duel' && request.method === 'POST') {
+      const response = await check(request, env)
+      response.headers.set('Cache-Control', 'no-store')
+      return response
+    }
+    return new Response('Not found', { status: 404 })
+  },
+} satisfies ExportedHandler<Env>

@@ -26,6 +26,10 @@ Visit http://localhost:3000. For a camera-free development duel, open /?sim=1 an
 
 For a requested release, open the existing Sites project identified by .openai/hosting.json using the Sites skill and an authorized account. Check current live version and source for intervening edits. Apply reviewed changes to that checkout, retain the project ID, D1 binding and migration journal, then build and publish to the existing audience. See [PLAYTEST.md](PLAYTEST.md) for packaging, load limits and the opt-in live smoke test. No hosting credentials are checked in.
 
+## Cloudflare edition
+
+Not deployed. [CLOUDFLARE.md](CLOUDFLARE.md) covers the owner's launch steps, free limits and design. `npm run dev:cloudflare` runs it locally without an account.
+
 ## What to test next
 
 1. Two friends on physical cameras should try Practice → Six Seven, then a complete duel and rematch. Small alternating palms-up movements were sometimes missed. The latest release reduced the crossing requirement to 9% and added a minimum contribution from each wrist. See [synthetic tests and limitations](SIX_SEVEN.md). Check false hits as well as misses and preserve smooth frame rates.
