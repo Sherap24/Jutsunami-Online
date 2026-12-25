@@ -30,9 +30,11 @@ Open [localhost:3000](http://localhost:3000). Development binds to loopback. Dev
 5. Start with an open palm, make a fist, then show a V. First completion scores 34 damage. For Six Seven, face both palms toward the ceiling as if balancing two trays, one high and one low. Swap heights twice in opposite directions. A one-hand alternative is peace → fist → peace. Six Seven scores 50. Damage stops at zero.
 6. At the KO, save a scorecard locally or vote **Rematch** on both screens. To change opponents, **Invite another friend** closes the old room. A refresh requires promptly enabling the camera, recalibrating and selecting **Resume duel** in the same tab within 45 seconds.
 
+**Fight a bot.** No friend around? Choose **Fight a bot**, pass the camera check, then pick Easy, Medium or Hard. The bot runs on your device.
+
 **Rasengan.** In Practice, choose the Rasengan tab and hold up one open palm to charge an orb. Make a fist to throw it. This drill is solo only.
 
-**Camera help.** Face soft light, center shoulders and hands, keep fingertips visible, and move away from clutter. To repeat just the motion, select Six Seven at the Practice camera check and choose Practice Six Seven. Watch Start, Swap and Back light up. Keep fingers relaxed. Leave shoulders and elbows in view so the wrist fallback can follow edge-on hands. Look for **Wrist tracking** on the camera preview. See [Six Seven tests and limitations](SIX_SEVEN.md). After denial, allow the camera for the site and retry. If busy, close other camera apps. A room keeps local tracking active through lobby and results for quick rematches. Back, Leave room or a terminal room error stops capture.
+**Camera help.** Face soft light, center shoulders and hands, keep fingertips visible, and move away from clutter. To repeat just the motion, select Six Seven at the Practice camera check and choose Practice Six Seven. Watch Start, Swap and Back light up. Keep fingers relaxed. Leave shoulders and elbows in view so the wrist fallback can follow edge-on hands. Look for **Wrist tracking** on the camera preview. See [Six Seven tests and limitations](SIX_SEVEN.md). After denial, allow the camera for the site and retry. If busy, close other camera apps. The outline shows which hands the camera found. Turn it off in Settings. A room keeps local tracking active through lobby and results for quick rematches. Back, Leave room or a terminal room error stops capture.
 
 ## Verify
 

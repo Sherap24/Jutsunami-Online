@@ -15,6 +15,7 @@ import {
   VideoOff,
 } from 'lucide-react'
 import { invite } from './client'
+import { levels, type Level } from './bot'
 import { videoSupported, type VideoStatus } from './video'
 import { alternative, cutaways, modes } from '../shared'
 import { Sequence, tips, labels } from './signs'
@@ -156,6 +157,21 @@ function ModePicker({ match, seat, setMode }: Props & PickMode) {
     </div>
   )
 }
+type Bot = { level: Level; change: (level: Level) => void }
+function LevelPicker({ level, change }: Bot) {
+  return (
+    <div className="modes">
+      <div role="group" aria-label="Bot difficulty">
+        {levels.map((l) => (
+          <button key={l} aria-pressed={l === level} onClick={() => change(l)}>
+            {l[0].toUpperCase() + l.slice(1)}
+          </button>
+        ))}
+      </div>
+      <small>The bot plays by the same rules. It runs on your device.</small>
+    </div>
+  )
+}
 export function Lobby({
   match,
   seat,
@@ -163,11 +179,12 @@ export function Lobby({
   setMode,
   cameraReady,
   call,
-}: Props & PickMode & { cameraReady: boolean; ready: () => void; call: Call }) {
+  bot,
+}: Props & PickMode & { cameraReady: boolean; ready: () => void; call: Call; bot?: Bot }) {
   const me = match.players[seat]!
   return (
     <section className="lobby center">
-      <div className="eyebrow">Private room • {match.room}</div>
+      <div className="eyebrow">{bot ? 'Bot duel' : 'Private room • ' + match.room}</div>
       <h2>Battle lobby</h2>
       <div className="roster">
         {seats.map((i) => {
@@ -197,9 +214,9 @@ export function Lobby({
         })}
         <b className="vs">VS</b>
       </div>
-      <Invite room={match.room} />
+      {bot ? <LevelPicker {...bot} /> : <Invite room={match.room} />}
       <div className="options">
-        <VideoPanel match={match} seat={seat} call={call} />
+        {!bot && <VideoPanel match={match} seat={seat} call={call} />}
         <ModePicker match={match} seat={seat} setMode={setMode} />
       </div>
       <button disabled={!cameraReady} onClick={ready} className={'cta' + (me.ready ? ' alt' : '')}>
@@ -291,7 +308,17 @@ export function Attack({
   )
 }
 
-function Clock({ until, offset, paused }: { until: number; offset: number; paused: boolean }) {
+function Clock({
+  until,
+  offset,
+  paused,
+  bot,
+}: {
+  until: number
+  offset: number
+  paused: boolean
+  bot: boolean
+}) {
   const [now, set] = useState(Date.now)
   useEffect(() => {
     const t = setInterval(() => set(Date.now()), 80)
@@ -302,8 +329,8 @@ function Clock({ until, offset, paused }: { until: number; offset: number; pause
     if (!paused) chime(4 - n)
   }, [n, paused])
   return (
-    <div className={'clock' + (paused ? ' waiting' : '')} key={n}>
-      {paused ? 'Waiting for reconnect • ' + n + 's' : n}
+    <div className={'clock' + (paused ? ' waiting' : '')} key={paused && bot ? 'paused' : n}>
+      {!paused ? n : bot ? 'Paused' : 'Waiting for reconnect • ' + n + 's'}
     </div>
   )
 }
@@ -318,7 +345,13 @@ function useForgotten(step: string, active: boolean) {
   }, [step, active])
   return active && forgotten === step
 }
-export function Arena({ match: m, seat, offset, call }: Props & { offset: number; call: Call }) {
+export function Arena({
+  match: m,
+  seat,
+  offset,
+  call,
+  bot,
+}: Props & { offset: number; call: Call; bot: boolean }) {
   const me = m.players[seat]!,
     attack = m.phase === 'attack',
     index = me.progress
@@ -367,7 +400,7 @@ export function Arena({ match: m, seat, offset, call }: Props & { offset: number
             Fight!
           </div>
         ) : (
-          <Clock offset={offset} paused={m.phase === 'paused'} until={m.until} />
+          <Clock bot={bot} offset={offset} paused={m.phase === 'paused'} until={m.until} />
         )}
       </div>
       <div className="prompts">
@@ -447,8 +480,15 @@ export function Results({
   cameraReady,
   again,
   call,
+  bot,
 }: Props &
-  PickMode & { call: Call; cameraReady: boolean; rematch: () => void; again: () => void }) {
+  PickMode & {
+    bot?: Bot
+    call: Call
+    cameraReady: boolean
+    rematch: () => void
+    again: () => void
+  }) {
   const win = m.winner!,
     p = m.players[win]!,
     me = m.players[seat]!,
@@ -479,8 +519,9 @@ export function Results({
         ))}
       </div>
       <div className="options">
+        {bot && <LevelPicker {...bot} />}
         <ModePicker match={m} seat={seat} setMode={setMode} />
-        <VideoPanel match={m} seat={seat} call={call} />
+        {!bot && <VideoPanel match={m} seat={seat} call={call} />}
       </div>
       <button className="cta" disabled={!cameraReady} onClick={rematch}>
         <RotateCcw />
@@ -498,7 +539,7 @@ export function Results({
         </button>
         <button className="link" onClick={again}>
           <UserPlus />
-          Invite another friend
+          {bot ? 'Play a friend' : 'Invite another friend'}
         </button>
       </div>
     </section>

@@ -27,10 +27,13 @@ import { Arena, Practice, Lobby, Results, type Call } from './Combat'
 import { Rasengan } from './Rasengan'
 import { videoSupported } from './video'
 import { Duel, initial, tokenFor } from './client'
+import { type Level } from './bot'
+import { HandOutline } from './HandOutline'
 import { Hand, labels, tips } from './signs'
 import { chime, sound } from './audio'
 import { startCamera, type Frame, type Tracking } from './vision'
 import { preloadVision } from './vision/assets'
+import { cameraProblem, lightTips } from './vision/help'
 import './style.css'
 import './battle.css'
 
@@ -127,10 +130,13 @@ function App() {
   const [connection, setConnection] = useState(initial)
   const { match, seat, status, rtt, error, offset } = connection
   const [solo, setSolo] = useState(false)
+  const [level, setLevel] = useState<Level>()
   const [modal, setModal] = useState<'help' | 'settings' | 'demo' | null>(null)
   const [mute, setMute] = useState(localStorage.getItem('mute') === 'true')
   const [reduced, setReduced] = useState(localStorage.getItem('motion') === 'true' || media.matches)
   const [shake, setShake] = useState(localStorage.getItem('shake') !== 'false')
+  const [outline, setOutline] = useState(localStorage.getItem('outline') !== 'false')
+  const [hidden, setHidden] = useState(document.hidden)
   const [camera, setCamera] = useState<'off' | 'loading' | 'downloading' | 'ready' | 'failed'>(
     sim ? 'ready' : 'off',
   )
@@ -150,6 +156,8 @@ function App() {
   const trial = useTrial(onTrial, camera !== 'ready' ? 'camera' : modal ? 'menu' : undefined)
   const combo: Sign[] = drill67 ? sixOnly : drills[round % drills.length]
   const tracking = useRef<Tracking>('hands')
+  const outlined = useRef(outline)
+  outlined.current = outline && !rasengan
   const video = useRef<HTMLVideoElement>(null)
   const session = useRef<AbortController | null>(null)
   const duel = useRef<Duel | null>(null)
@@ -178,6 +186,13 @@ function App() {
   useEffect(() => {
     if (camera === 'failed' && vote && voted) duel.current?.send({ type: vote, value: false })
   }, [camera, vote, voted])
+  useEffect(() => {
+    const update = () => setHidden(document.hidden)
+    document.addEventListener('visibilitychange', update)
+    return () => document.removeEventListener('visibilitychange', update)
+  }, [])
+  const away = !!modal || hidden || camera !== 'ready'
+  useEffect(() => duel.current?.pause(away), [away])
   const close = () => setModal(null)
   useEffect(() => {
     if (modal) dialog.current?.showModal()
@@ -245,6 +260,7 @@ function App() {
         },
         controller.signal,
         () => tracking.current,
+        () => outlined.current,
         () => trial.turn() ?? duel.current?.battleTurn,
         setCamera,
         (track) => {
@@ -254,21 +270,26 @@ function App() {
       )
     } catch (e) {
       if (controller.signal.aborted) return
-      const reason = e as Error
-      fail(
-        reason.name === 'NotAllowedError'
-          ? 'Camera blocked. Allow camera access in site settings, then try again.'
-          : reason.name === 'NotFoundError'
-            ? 'No camera found. Connect a webcam, then try again.'
-            : reason.message,
-      )
+      fail(cameraProblem(e as Error))
     }
+  }
+  function changeLevel(next: Level) {
+    setLevel(next)
+    duel.current?.setLevel(next)
+  }
+  // Keep the camera running while the player sets up a duel with a friend.
+  function inviteFriend() {
+    duel.current?.stop()
+    duel.current = null
+    setLevel(undefined)
+    setMode('setup')
   }
   function home() {
     duel.current?.stop()
     duel.current = null
     session.current?.abort()
     setMode('home')
+    setLevel(undefined)
     setRoom('')
     setFrame(undefined)
     setConnection(initial)
@@ -288,10 +309,10 @@ function App() {
       setMode('practice')
       return
     }
-    sessionStorage.setItem('player', name.trim())
+    if (!level) sessionStorage.setItem('player', name.trim())
     duel.current?.stop()
     setConnection(initial)
-    duel.current = new Duel(name.trim(), code, setConnection)
+    duel.current = new Duel(name.trim() || 'Player', code, setConnection, level)
     duel.current.video.setTrack(own?.getVideoTracks()[0] ?? null)
     setMode('online')
   }
@@ -323,7 +344,17 @@ function App() {
         : 'hands'
   // Camera feedback must not give away a sign the player has to remember.
   const recall = match?.mode === 'memory' && match.phase === 'battle'
-  const hint = recall
+  const sharing = connection.video !== 'off'
+  // Say why nothing is being recognized, if the cause is known.
+  const trouble =
+    !frame || frame.candidate
+      ? undefined
+      : frame.light && !frame.hands
+        ? lightTips[frame.light]
+        : frame.slow
+          ? 'Tracking is slow. Close other tabs and apps' + (sharing ? ' or turn off video' : '')
+          : undefined
+  const signHint = recall
     ? frame?.candidate === expected
       ? frame?.hint
       : 'What comes next?'
@@ -332,7 +363,7 @@ function App() {
       : expected && frame?.candidate && expected !== frame.candidate && expected !== '67'
         ? 'Try ' + labels[expected].toLowerCase() + ' next'
         : frame?.hint
-  const sharing = connection.video !== 'off'
+  const hint = trouble ?? signHint
   const call: Call = {
     status: connection.video,
     own,
@@ -369,7 +400,7 @@ function App() {
         ) : (
           <button className="link back" onClick={home}>
             <ArrowLeft />
-            {inRoom ? 'Leave room' : 'Back'}
+            {inRoom && !level ? 'Leave room' : 'Back'}
           </button>
         )}
         <div className="tools">
@@ -392,7 +423,7 @@ function App() {
               <VideoOff />
             </button>
           )}
-          {inRoom && !ended && (
+          {inRoom && !ended && !level && (
             <span className="status">
               <Wifi />
               {status === 'Online' ? rtt + ' ms' : status}
@@ -417,8 +448,9 @@ function App() {
       </header>
       {mode === 'home' && (
         <Home
-          start={(s) => {
-            setSolo(s)
+          start={(kind) => {
+            setSolo(kind === 'practice')
+            setLevel(kind === 'bot' ? 'medium' : undefined)
             setMode('setup')
             sound(!mute)
           }}
@@ -439,6 +471,9 @@ function App() {
           <div className="feed">
             <video ref={video} muted playsInline />
             <div className="brackets" />
+            {camera === 'ready' && (
+              <HandOutline outline={frame?.outline} found={!!frame?.candidate} />
+            )}
             {camera === 'off' && (
               <div className="camInfo">
                 <Camera />
@@ -484,7 +519,7 @@ function App() {
           {setup && (
             <small className="privacy">
               <ShieldCheck />
-              {videoSupported && !solo
+              {videoSupported && !solo && !level
                 ? 'Your video stays on your device unless you turn on live video in the lobby. No microphone needed.'
                 : 'Video stays on your device. No microphone needed.'}
             </small>
@@ -498,10 +533,16 @@ function App() {
             }}
           >
             <div className="eyebrow">
-              {solo ? 'Practice mode' : room ? 'Room • ' + room : 'Private duel'}
+              {solo
+                ? 'Practice mode'
+                : level
+                  ? 'Bot duel'
+                  : room
+                    ? 'Room • ' + room
+                    : 'Private duel'}
             </div>
             <h2>Camera check</h2>
-            {!solo && !resume && (
+            {!solo && !level && !resume && (
               <label>
                 Player name
                 <input
@@ -542,17 +583,21 @@ function App() {
             <p className="tip">{tips[lesson]}</p>
             <button
               className="cta"
-              disabled={camera !== 'ready' || !calibrated || (!solo && !resume && !name.trim())}
+              disabled={
+                camera !== 'ready' || !calibrated || (!solo && !level && !resume && !name.trim())
+              }
             >
               {solo
                 ? drill67
                   ? 'Practice Six Seven'
                   : 'Start practice'
-                : resume
-                  ? 'Resume duel'
-                  : room
-                    ? 'Join room'
-                    : 'Create room'}
+                : level
+                  ? 'Meet the bot'
+                  : resume
+                    ? 'Resume duel'
+                    : room
+                      ? 'Join room'
+                      : 'Create room'}
             </button>
           </form>
         )}
@@ -586,7 +631,12 @@ function App() {
           (ended ? (
             <section className="center">
               <h2>Duel closed</h2>
-              <p role="alert">{error || 'Your friend left or the room expired.'}</p>
+              <p role="alert">
+                {error ||
+                  (level
+                    ? 'The bot got tired of waiting.'
+                    : 'Your friend left or the room expired.')}
+              </p>
               <button className="cta" onClick={home}>
                 Back to menu
               </button>
@@ -598,6 +648,7 @@ function App() {
               match={match}
               seat={seat}
               cameraReady={camera === 'ready'}
+              bot={level && { level, change: changeLevel }}
               call={call}
               setMode={(value) => duel.current?.send({ type: 'mode', value })}
               ready={() =>
@@ -609,18 +660,20 @@ function App() {
               match={match}
               seat={seat}
               cameraReady={camera === 'ready'}
+              bot={level && { level, change: changeLevel }}
               call={call}
               setMode={(value) => duel.current?.send({ type: 'mode', value })}
               rematch={() =>
                 duel.current?.send({ type: 'rematch', value: !match.players[seat]?.rematch })
               }
               again={() => {
+                if (level) return inviteFriend()
                 setRoom('')
                 enter('')
               }}
             />
           ) : (
-            <Arena match={match} seat={seat} offset={offset} call={call} />
+            <Arena match={match} seat={seat} offset={offset} call={call} bot={!!level} />
           ))}
       </div>
       <dialog
@@ -653,6 +706,17 @@ function App() {
                   onChange={() => {
                     localStorage.setItem('motion', String(!reduced))
                     setReduced(!reduced)
+                  }}
+                />
+              </label>
+              <label>
+                Show hand outline
+                <input
+                  type="checkbox"
+                  checked={outline}
+                  onChange={() => {
+                    localStorage.setItem('outline', String(!outline))
+                    setOutline(!outline)
                   }}
                 />
               </label>

@@ -2,10 +2,17 @@ import { FilesetResolver, HandLandmarker, PoseLandmarker } from '@mediapipe/task
 import { palmPoint } from './evidence'
 import { TemporalGate, type Frame } from './gate'
 import { paths } from './assets'
+import { LightMeter, readLight, sample } from './help'
 
 export type Output = { ready: true } | { error: string } | { frame: Frame; turn?: string }
 export type Tracking = 'hands' | 'warm' | 'motion' | 'palm'
-type Capture = { bitmap: ImageBitmap; at: number; tracking: Tracking; turn?: string }
+type Capture = {
+  bitmap: ImageBitmap
+  at: number
+  tracking: Tracking
+  outline: boolean
+  turn?: string
+}
 
 async function run() {
   const files = await FilesetResolver.forVisionTasks(
@@ -44,8 +51,17 @@ async function run() {
         console.warn('Wrist fallback unavailable. Using hand tracking.')
       })
   }
+  const meter = new LightMeter()
+  const small = new OffscreenCanvas(sample.width, sample.height).getContext('2d', {
+    willReadFrequently: true,
+  })
+  function light(bitmap: ImageBitmap) {
+    if (!small) return
+    small.drawImage(bitmap, 0, 0, sample.width, sample.height)
+    return readLight(small.getImageData(0, 0, sample.width, sample.height).data)
+  }
   self.onmessage = ({ data }: MessageEvent<Capture>) => {
-    const { bitmap, at, tracking, turn } = data
+    const { bitmap, at, tracking, outline, turn } = data
     if (!requested && (tracking === 'warm' || tracking === 'motion')) preparePose()
     try {
       const { landmarks, worldLandmarks } = model.detectForVideo(bitmap, at)
@@ -58,8 +74,8 @@ async function run() {
           pose = undefined
         }
       }
-      // Neither camera images nor landmark arrays leave this inference pipeline.
-      // The Rasengan drill alone also gets one palm point, for local drawing only.
+      // Camera images never leave this worker. The page gets hand points only to draw
+      // the outline and the Rasengan orb. Nothing here may be stored or sent anywhere.
       const frame = gate.update(
         landmarks,
         at,
@@ -68,6 +84,12 @@ async function run() {
         body,
         turn,
       )
+      frame.light = meter.update(at, () => light(bitmap))
+      if (outline && landmarks.length)
+        frame.outline = {
+          aspect: bitmap.width / bitmap.height,
+          hands: landmarks.map((hand) => hand.map(({ x, y }) => ({ x, y }))),
+        }
       if (tracking === 'palm') frame.palm = palmPoint(landmarks, bitmap.width / bitmap.height)
       if (tracking === 'motion' && pose && !frame.candidate && !frame.hands)
         frame.hint = 'Show shoulders, elbows and both hands'

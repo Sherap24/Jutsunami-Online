@@ -1,4 +1,5 @@
 import type { Frame } from './gate'
+import { Pace } from './help'
 import type { Output, Tracking } from './worker'
 export type { Tracking } from './worker'
 export type { Frame } from './gate'
@@ -15,13 +16,18 @@ export async function startCamera(
   onFrame: (frame: Frame) => void,
   signal: AbortSignal,
   tracking: () => Tracking,
+  outline: () => boolean,
   battleTurn: () => string | undefined,
   onLoading: (stage: 'loading' | 'downloading') => void,
   onTrack: (track: MediaStreamTrack | null) => void,
 ): Promise<void> {
   signal.throwIfAborted()
   if (!navigator.mediaDevices?.getUserMedia) {
-    throw new Error('Camera access needs HTTPS or localhost and a supported browser.')
+    throw new Error(
+      isSecureContext
+        ? 'This browser can’t use your camera. Open this page in Chrome, Edge, Firefox or Safari.'
+        : 'Camera access needs HTTPS or localhost and a supported browser.',
+    )
   }
   let stream = await openStream()
   let worker: Worker | undefined
@@ -36,6 +42,7 @@ export async function startCamera(
   let observed = video.currentTime
   let previousTime = -1
   let lastSent = -Infinity
+  const pace = new Pace()
 
   function release() {
     const track = stream.getVideoTracks()[0]
@@ -180,7 +187,7 @@ export async function startCamera(
       }
       acceptFrame = true
       workerSince = performance.now()
-      worker?.postMessage({ bitmap, at, turn, tracking: tracking() }, [bitmap])
+      worker?.postMessage({ bitmap, at, turn, tracking: tracking(), outline: outline() }, [bitmap])
     } catch {
       if (!closed && (document.hidden || recovery || source !== stream))
         animation = requestAnimationFrame(capture)
@@ -203,13 +210,16 @@ export async function startCamera(
     worker.onerror = () => fail('Hand tracking stopped. Try an updated browser with WebGL enabled.')
     worker.onmessage = ({ data }: MessageEvent<Output>) => {
       if (closed) return
+      const slow =
+        'frame' in data && workerSince !== undefined && pace.add(performance.now() - workerSince)
       workerSince = undefined
       if ('error' in data) return fail(data.error)
       if ('ready' in data) {
         workerReady = true
         onLoading('loading')
       }
-      if ('frame' in data && acceptFrame && data.turn === battleTurn()) onFrame(data.frame)
+      if ('frame' in data && acceptFrame && data.turn === battleTurn())
+        onFrame({ ...data.frame, slow })
       // Wait for inference before the next capture. No queue of stale frames.
       if (!closed) animation = requestAnimationFrame(capture)
     }
