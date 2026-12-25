@@ -18,7 +18,7 @@ import {
   verdict,
   type Result,
   type Run,
-} from './trial'
+} from './trialRules'
 import './trial.css'
 
 const reasons = {
