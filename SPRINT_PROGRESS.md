@@ -42,5 +42,5 @@ Imported the ten game commits into Sherap24/Jutsunami-Online. The game tree at 8
 ## Hosted load and caching
 
 - Hosted clients now sleep through countdowns and attacks and poll more slowly before voting. In a simulated two-minute session, requests fell from 253 to 171. With 100 rooms playing nonstop, requests fell from 435 to 321 per second. A lost join reply no longer locks a guest out, and clients retry for at least 70 seconds.
-- Hand-tracking files moved to versioned folders with one-year caching and start downloading at camera setup. In Chromium against the Node server, a second visit downloaded none of them. Caching and compression on Sites are not yet checked.
+- Hand-tracking files moved to versioned folders with one-year caching and start downloading at camera setup. In Chromium against the Node server, a second visit downloaded none of them. The live Sites release already compresses the WASM and answers repeat visits with 304, so the gain there is skipping that check and an earlier start, if Sites applies public/_headers.
 - `npm run load` simulates many rooms on a virtual clock. No live load test has been run, so the 100-room cap stays.

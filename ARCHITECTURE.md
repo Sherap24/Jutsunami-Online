@@ -14,7 +14,7 @@ WebSockets start the reconnect window on disconnect. The hosted Worker detects a
 
 ## Browser caching
 
-The hand-tracking files are about 19 MB. Their folders carry the package version or model checksum, set in vision-assets.mjs, so browsers can keep them for a year without asking again. A new version changes the URL. Built files under /assets work the same way. The page itself is always revalidated. The Node server and the Worker set these headers in server/cache.ts, and public/_headers repeats them for hosts that serve files without running the Worker. Whether Sites applies either is not yet confirmed.
+The hand-tracking files are about 19 MB. Their folders carry the package version or model checksum, set in vision-assets.mjs, so browsers can keep them for a year without asking again. A new version changes the URL. Built files under /assets work the same way. The page itself is always revalidated. The Node server and the Worker set these headers in server/cache.ts, and public/_headers repeats them for hosts that serve files without running the Worker. Sites serves these files without running the Worker, so only public/_headers could apply there, and that is unconfirmed until a release. The live release of December 2026 already compresses the WASM, making a first visit about 11 MB, and answers repeat visits with a short 304 check.
 
 Opening camera setup starts the download at low priority, unless the browser asks to save data. It stops if the response lacks the one-year header, because the camera would then download the same file again.
 
