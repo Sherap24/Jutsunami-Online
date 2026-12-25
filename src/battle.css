@@ -1340,7 +1340,40 @@ dialog .cta {
   color: var(--ink);
   background: var(--ice);
 }
-.practiceSwap {
-  color: var(--gold);
-  margin-top: 16px;
+.drillTabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.drillTabs button {
+  min-height: 44px;
+  background: #242237;
+  color: #fff4de;
+  font: 700 17px var(--narrow);
+  text-transform: uppercase;
+  padding: 9px 13px;
+  border: 1px solid #625d7a;
+}
+.drillTabs button[aria-pressed='true'] {
+  background: var(--gold);
+  color: var(--ink);
+  border-color: var(--gold);
+}
+.drillPane {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+}
+@media (max-width: 480px) {
+  .drillTabs {
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+  .drillTabs button {
+    font-size: 15px;
+    padding: 9px 8px;
+    white-space: nowrap;
+  }
 }

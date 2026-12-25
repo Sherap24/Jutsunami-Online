@@ -1,0 +1,139 @@
+/* Loaded before battle.css, so overrides here use .practice.trial. */
+.trial.center h2 {
+  font-size: clamp(38px, 4.2vw, 62px);
+}
+.trialClock {
+  font: 700 clamp(64px, 6vw, 88px)/1 var(--narrow);
+  font-variant-numeric: tabular-nums;
+  color: #b9b6cc;
+  margin-top: 14px;
+}
+.trialClock:not(.idle) {
+  color: var(--gold);
+}
+.trialClock span {
+  display: inline-block;
+  animation: pop 0.36s;
+}
+.trialClock small {
+  font-size: 0.4em;
+  letter-spacing: 0;
+  text-transform: none;
+  margin-left: 0.2em;
+}
+.practice.trial .sequence {
+  margin: 18px 0 0;
+  gap: 8px;
+}
+.practice.trial .sequence > div {
+  font-size: 16px;
+  line-height: 1.1;
+  padding: 10px 4px;
+  justify-content: flex-start;
+}
+/* Room for two lines, so a finished sign's tick never changes the height. */
+.trial .sequence b {
+  min-height: 2.2em;
+}
+.practice.trial .sequence .hand {
+  height: 38px;
+}
+.practice.trial .sequence .pair {
+  height: 38px;
+}
+.practice.trial .sequence .pair .hand {
+  width: 30px;
+}
+.splits {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 14px;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+  font: 700 17px var(--narrow);
+  font-variant-numeric: tabular-nums;
+  color: var(--ice);
+}
+.splits li {
+  margin: 0;
+}
+.trialControls {
+  display: flex;
+  gap: 16px;
+  margin: 4px 0 24px;
+}
+.trialControls .cta {
+  flex: 1;
+}
+.bests {
+  display: flex;
+  justify-content: center;
+  gap: 32px;
+  margin: 0 0 8px;
+  font: 700 17px var(--narrow);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.bests div {
+  display: flex;
+  gap: 8px;
+}
+.bests dt {
+  color: #c6c4da;
+}
+.bests dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.bests .fresh dd {
+  color: var(--gold);
+}
+.savedNote {
+  font: 500 15px Barlow;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #c6c4da;
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (max-width: 800px) {
+  .trialClock {
+    font-size: 56px;
+    margin-top: 6px;
+  }
+  .practice.trial .sequence {
+    margin-top: 10px;
+    gap: 5px;
+  }
+  .practice.trial .sequence > div {
+    font-size: 13px;
+    letter-spacing: 0;
+    padding: 7px 3px 5px;
+  }
+  .practice.trial .sequence .hand,
+  .practice.trial .sequence .pair {
+    height: 30px;
+  }
+  .practice.trial .sequence .pair .hand {
+    width: 24px;
+  }
+  .splits {
+    gap: 5px;
+    margin: 5px 0 8px;
+    font-size: 16px;
+  }
+  .trialControls {
+    margin-bottom: 20px;
+  }
+  .bests {
+    gap: 20px;
+    font-size: 16px;
+  }
+}

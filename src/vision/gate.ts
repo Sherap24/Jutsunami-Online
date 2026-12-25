@@ -9,6 +9,9 @@ export type Frame = {
   progress: number
   hint: string
   wrists?: boolean
+  /** Unmirrored image position of the only usable hand. Size is the palm length
+   * relative to the frame height. Present only for tracking 'palm'. */
+  palm?: { x: number; y: number; size: number }
   error?: string
 }
 

@@ -30,6 +30,19 @@ function tone(start: number, end: number, delay = 0, length = 0.15, type: Oscill
 export function chime(n = 0) {
   tone(440 * 2 ** (n / 5), 880 * 2 ** (n / 5))
 }
+// The Rasengan drill. A rising hum, a bright arrival, then a falling rush.
+export function orbCharge() {
+  tone(92, 370, 0, 1.6, 'triangle')
+  tone(139, 740, 0.35, 1.25)
+}
+export function orbFull() {
+  tone(880, 1320, 0, 0.22)
+  tone(1320, 1760, 0.09, 0.32)
+}
+export function orbThrow() {
+  tone(1250, 70, 0, 0.45, 'triangle')
+  tone(170, 28, 0.06, 0.7, 'sawtooth')
+}
 export function impact(name: AttackName) {
   if (name === 'Alien Pickup') {
     // A little theremin, scanner pulse and a rejection buzzer.

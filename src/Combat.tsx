@@ -393,7 +393,7 @@ export function Arena({ match: m, seat, offset, call }: Props & { offset: number
   )
 }
 
-function swapHint(alt: number) {
+export function swapHint(alt: number) {
   return (
     'Palms up • Swap twice or ' +
     alternative
@@ -511,14 +511,12 @@ export function Practice({
   round,
   alt,
   drill67,
-  switchDrill,
 }: {
   combo: Sign[]
   index: number
   round: number
   alt: number
   drill67: boolean
-  switchDrill: () => void
 }) {
   const done = index === combo.length
   useEffect(() => {
@@ -534,10 +532,6 @@ export function Practice({
       <p>
         {done ? 'Next combo incoming…' : combo[index] === '67' ? swapHint(alt) : tips[combo[index]]}
       </p>
-      <button className="link practiceSwap" onClick={switchDrill}>
-        <RotateCcw />
-        {drill67 ? 'All combos' : 'Practice Six Seven'}
-      </button>
       {done && (
         <Attack
           name={

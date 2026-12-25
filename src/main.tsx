@@ -21,7 +21,10 @@ import {
 } from 'lucide-react'
 import { type Sign, signs, alternative } from '../shared'
 import { Home, Tutorial, Demo } from './Home'
+import { DrillTabs, type Drill } from './DrillTabs'
+import { Trial, useTrial } from './Trial'
 import { Arena, Practice, Lobby, Results, type Call } from './Combat'
+import { Rasengan } from './Rasengan'
 import { videoSupported } from './video'
 import { Duel, initial, tokenFor } from './client'
 import { Hand, labels, tips } from './signs'
@@ -140,7 +143,11 @@ function App() {
   const [round, setRound] = useState(0)
   const [index, setIndex] = useState(0)
   const [alt, setAlt] = useState(0)
-  const drill67 = solo && lesson === '67'
+  const [drill, setDrill] = useState<Drill>('combos')
+  const drill67 = solo && drill === '67'
+  const rasengan = mode === 'practice' && drill === 'rasengan'
+  const onTrial = mode === 'practice' && drill === 'trial'
+  const trial = useTrial(onTrial, camera !== 'ready' ? 'camera' : modal ? 'menu' : undefined)
   const combo: Sign[] = drill67 ? sixOnly : drills[round % drills.length]
   const tracking = useRef<Tracking>('hands')
   const video = useRef<HTMLVideoElement>(null)
@@ -148,6 +155,7 @@ function App() {
   const duel = useRef<Duel | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const activate = useRef((_: Sign) => {})
+  const cast = useRef((_: Sign) => {})
   const resume = Boolean(room && tokenFor(room))
   const inRoom = mode === 'online'
   const setup = mode === 'setup'
@@ -191,6 +199,10 @@ function App() {
         chime()
         setLearned([...learned, sign])
       }
+    } else if (rasengan) {
+      if (sim) cast.current(sign)
+    } else if (onTrial) {
+      trial.play(sign)
     } else if (mode === 'practice') {
       const fallback = combo[index] === '67' && sign === alternative[alt]
       if (fallback && alt + 1 < alternative.length) {
@@ -233,7 +245,7 @@ function App() {
         },
         controller.signal,
         () => tracking.current,
-        () => duel.current?.battleTurn,
+        () => trial.turn() ?? duel.current?.battleTurn,
         setCamera,
         (track) => {
           setOwn(track ? new MediaStream([track]) : undefined)
@@ -264,6 +276,7 @@ function App() {
     calibrate(sim)
     setCamera(sim ? 'ready' : 'off')
     setLesson('palm')
+    setDrill('combos')
     setAlt(0)
     setRound(0)
     setIndex(0)
@@ -288,20 +301,26 @@ function App() {
     sound(mute)
     if (mute) chime()
   }
-  const expected =
-    mode === 'practice'
-      ? combo[index]
+  const expected = onTrial
+    ? trial.expected
+    : mode === 'practice'
+      ? rasengan
+        ? undefined
+        : combo[index]
       : match?.phase === 'battle'
         ? match.sequence[match.players[seat]!.progress]
         : undefined
   const guide = expected === '67' || (setup && lesson === '67' && calibrated)
-  tracking.current = guide
-    ? 'motion'
-    : (setup && lesson === '67') ||
-        (mode === 'practice' && combo.includes('67')) ||
-        match?.sequence.includes('67')
-      ? 'warm'
-      : 'hands'
+  tracking.current = rasengan
+    ? 'palm'
+    : guide
+      ? 'motion'
+      : (setup && lesson === '67') ||
+          onTrial ||
+          (mode === 'practice' && combo.includes('67')) ||
+          match?.sequence.includes('67')
+        ? 'warm'
+        : 'hands'
   // Camera feedback must not give away a sign the player has to remember.
   const recall = match?.mode === 'memory' && match.phase === 'battle'
   const hint = recall
@@ -509,7 +528,10 @@ function App() {
                   type="button"
                   className={s === lesson ? 'chosen' : ''}
                   aria-pressed={s === lesson}
-                  onClick={() => setLesson(s)}
+                  onClick={() => {
+                    setLesson(s)
+                    setDrill(s === '67' ? '67' : 'combos')
+                  }}
                 >
                   <Hand sign={s} />
                   {labels[s]}
@@ -535,19 +557,30 @@ function App() {
           </form>
         )}
         {mode === 'practice' && (
-          <Practice
-            combo={combo}
-            index={index}
-            round={round + 1}
-            alt={alt}
-            drill67={drill67}
-            switchDrill={() => {
-              setLesson(drill67 ? 'palm' : '67')
-              setIndex(0)
-              setAlt(0)
-              setRound(0)
-            }}
-          />
+          <div className="drillPane">
+            <DrillTabs
+              drill={drill}
+              choose={(next) => {
+                setDrill(next)
+                setIndex(0)
+                setAlt(0)
+                setRound(0)
+              }}
+            />
+            {(drill === 'combos' || drill === '67') && (
+              <Practice combo={combo} index={index} round={round + 1} alt={alt} drill67={drill67} />
+            )}
+            {drill === 'rasengan' && (
+              <Rasengan
+                frame={frame}
+                video={video}
+                reduced={reduced}
+                paused={!!modal}
+                cast={cast}
+              />
+            )}
+            {drill === 'trial' && <Trial trial={trial} />}
+          </div>
         )}
         {inRoom &&
           (ended ? (
