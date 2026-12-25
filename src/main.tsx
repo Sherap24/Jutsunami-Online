@@ -28,6 +28,7 @@ import { Duel, initial, tokenFor } from './client'
 import { Hand, labels, tips } from './signs'
 import { chime, sound } from './audio'
 import { startCamera, type Frame, type Tracking } from './vision'
+import { preloadVision } from './vision/assets'
 import './style.css'
 import './battle.css'
 
@@ -157,6 +158,9 @@ function App() {
   const setup = mode === 'setup'
   const checkingInvite =
     import.meta.env.VITE_ROOM_HTTP === '1' && setup && !!room && !resume && confirmedRoom !== room
+  useEffect(() => {
+    if (setup && !checkingInvite && !sim) preloadVision()
+  }, [setup, checkingInvite])
   const ended = error || match?.phase === 'left'
   useEffect(() => {
     if (ended) session.current?.abort()

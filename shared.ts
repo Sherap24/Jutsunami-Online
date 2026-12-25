@@ -31,7 +31,7 @@ export type Match = {
 }
 export type ClientEvent =
   | { type: 'create'; name: string }
-  | { type: 'join'; name: string; room: string }
+  | { type: 'join'; name: string; room: string; token?: string }
   | { type: 'resume'; room: string; token: string }
   | { type: 'ready' | 'rematch'; value: boolean }
   | { type: 'sign'; turn: string; index: number; signs: Sign[] }

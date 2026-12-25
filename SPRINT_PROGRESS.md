@@ -45,3 +45,9 @@ Imported the ten game commits into Sherap24/Jutsunami-Online. The game tree at 8
 - `tests/nearmiss.test.ts` measures synthetic false activations per minute at 20 and 10 Hz and caps them at today's level. A loosely closed hand still reads as a fist and an open-hand sweep as a palm. Thresholds are unchanged until physical-camera evidence exists.
 - Pinned MediaPipe to 0.10.35 because 1.x sends usage metrics to Google. A production run with a fake camera contacted only localhost.
 - Type checking, production build, 80 Node tests and 30 Chromium scenarios passed with synthetic hands. Real hands, phone frame rates and the new sounds remain unverified.
+
+## Hosted load and caching
+
+- Hosted clients now sleep through countdowns and attacks and poll more slowly before voting. In a simulated two-minute session, requests fell from 253 to 171. With 100 rooms playing nonstop, requests fell from 435 to 321 per second. A lost join reply no longer locks a guest out, and clients retry for at least 70 seconds.
+- Hand-tracking files moved to versioned folders with one-year caching and start downloading at camera setup. In Chromium against the Node server, a second visit downloaded none of them. The live Sites release already compresses the WASM and answers repeat visits with 304, so the gain there is skipping that check and an earlier start, if Sites applies public/_headers.
+- `npm run load` simulates many rooms on a virtual clock. No live load test has been run, so the 100-room cap stays.

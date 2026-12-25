@@ -35,7 +35,7 @@ export class Duel {
       ? { type: 'create', name }
       : token
         ? { type: 'resume', room, token }
-        : { type: 'join', name, room }
+        : { type: 'join', name, room, token: crypto.randomUUID() }
     if (import.meta.env.VITE_ROOM_HTTP === '1') {
       this.http = new HttpTransport(
         this.hello,
