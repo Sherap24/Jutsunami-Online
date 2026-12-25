@@ -1,4 +1,4 @@
-import { ArrowRight, CircleHelp, Crosshair, Play, Swords, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Bot, CircleHelp, Crosshair, Play, Swords, ShieldCheck } from 'lucide-react'
 import { videoSupported } from './video'
 import { useEffect, useState } from 'react'
 import { Sequence } from './signs'
@@ -66,7 +66,7 @@ export function Home({
   help,
   demo,
 }: {
-  start: (solo: boolean) => void
+  start: (kind: 'friend' | 'bot' | 'practice') => void
   help: () => void
   demo: () => void
 }) {
@@ -85,19 +85,26 @@ export function Home({
           Throw hand signs. <strong>Destroy your friends.</strong>
         </p>
         <div className="actions">
-          <button className="cta" onClick={() => start(false)}>
+          <button className="cta" onClick={() => start('friend')}>
             <Swords />
             Play a friend
             <ArrowRight />
           </button>
-          <button className="cta alt" onClick={() => start(true)}>
-            <Crosshair />
-            Practice
-          </button>
+          <div className="pairOfActions">
+            <button className="cta alt" onClick={() => start('bot')}>
+              <Bot />
+              Fight a bot
+            </button>
+            <button className="cta alt" onClick={() => start('practice')}>
+              <Crosshair />
+              Practice
+            </button>
+          </div>
           <button className="link" onClick={help}>
             <CircleHelp />
             How to play
           </button>
+          <small className="free">Free • No ads • No account</small>
         </div>
       </section>
       <footer>

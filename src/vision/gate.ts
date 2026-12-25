@@ -1,5 +1,6 @@
 import { Swaps } from './swap'
 import type { Sign } from '../../shared'
+import type { Light } from './help'
 import { evaluate, motionPalm, poseWrists, type Body, type Hand, type Pose } from './evidence'
 
 export type Frame = {
@@ -12,6 +13,11 @@ export type Frame = {
   /** Unmirrored image position of the only usable hand. Size is the palm length
    * relative to the frame height. Present only for tracking 'palm'. */
   palm?: { x: number; y: number; size: number }
+  /** Every hand found, as unmirrored image positions, to draw on this device only. */
+  outline?: { aspect: number; hands: { x: number; y: number }[][] }
+  light?: Light
+  /** Tracking is too slow on this device to follow signs well. */
+  slow?: boolean
   error?: string
 }
 

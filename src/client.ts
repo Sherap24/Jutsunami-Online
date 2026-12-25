@@ -1,5 +1,6 @@
 import { advanceSign, signIndex } from '../shared'
 import { HttpTransport } from './http'
+import { BotTransport, type Level } from './bot'
 import { LiveVideo, type VideoStatus } from './video'
 import type { ClientEvent, ServerEvent, Seat, Match, Sign } from '../shared'
 
@@ -30,6 +31,7 @@ export class Duel {
     () => (this.hello.type === 'resume' ? this.hello : undefined),
   )
   private http?: HttpTransport
+  private bot?: BotTransport
   private ws?: WebSocket
   private timer?: number
   private retry?: number
@@ -44,7 +46,13 @@ export class Duel {
     name: string,
     room: string,
     private update: (s: Connection) => void,
+    bot?: Level,
   ) {
+    if (bot) {
+      this.hello = { type: 'create', name }
+      this.bot = new BotTransport(name, bot, (event) => this.receive(event))
+      return
+    }
     const token = tokenFor(room)
     this.hello = !room
       ? { type: 'create', name }
@@ -115,6 +123,8 @@ export class Duel {
       case 'welcome': {
         this.attempts = 0
         const { seat, room, token } = event
+        // A bot duel lives in this page. There is nothing to resume or share.
+        if (this.bot) return this.publish({ seat, status: 'Online' })
         sessionStorage.setItem('seat:' + room, token)
         history.replaceState(null, '', invite(room))
         this.hello = { type: 'resume', room, token }
@@ -135,7 +145,15 @@ export class Duel {
         this.stop(false)
     }
   }
+  setLevel(level: Level) {
+    this.bot?.setLevel(level)
+  }
+  /** Only a bot can wait for the player. */
+  pause(value: boolean) {
+    this.bot?.pause(value)
+  }
   send(event: ClientEvent) {
+    if (this.bot) return this.bot.send(event)
     if (this.http) return this.http.send(event)
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(event))
   }
@@ -193,7 +211,8 @@ export class Duel {
   stop(leave = true) {
     if (this.stopped) return
     this.clearPending()
-    if (this.http) this.http.stop(leave)
+    if (this.bot) this.bot.stop()
+    else if (this.http) this.http.stop(leave)
     else if (leave) this.send({ type: 'leave' })
     this.stopped = true
     this.video.close()

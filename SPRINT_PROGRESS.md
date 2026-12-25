@@ -64,3 +64,8 @@ Imported the ten game commits into Sherap24/Jutsunami-Online. The game tree at 8
 
 - Invited friends can turn on silent video over WebSocket editions. Both must agree. A Chromium test with fake cameras covers consent, a full match, a dropped connection, a camera restart, stopping mid-duel and a reload, on Node and on Cloudflare's local runtime. The Cloudflare relay, real cameras, Safari and phone load are untested.
 - The Cloudflare room now answers a browser's close, which cut a ten-second reconnect wait.
+
+## Fixes for complaints about rival games
+
+- Reviews of rival webcam games mostly report cameras that fail without a reason, dim rooms, lag, and tracking that works only sometimes. Added a hand outline, tips for dark or backlit rooms and slow tracking, and a message for a camera another app is using. Added a bot with three levels, because several rivals offer one and a new player may have nobody to invite.
+- 108 Node tests, 42 Chromium scenarios, type checking and all three builds passed. Recognition rules are unchanged. Light limits, the slowness limit and bot speed are guesses until people play with physical cameras.

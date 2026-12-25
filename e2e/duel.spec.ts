@@ -166,6 +166,7 @@ test('synthetic palm landmarks unlock setup and invalid room releases camera', a
   await page.getByLabel('Player name').fill('Tester')
   await button(page, /enable camera/i).click()
   await expect(button(page, /join room/i)).toBeEnabled()
+  await expect(page.getByTestId('outline').locator('path')).toHaveCount(1)
   const stream = await page
     .locator('video')
     .evaluateHandle((v) => (v as HTMLVideoElement).srcObject as MediaStream)

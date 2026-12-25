@@ -730,3 +730,32 @@ li::marker {
 .hidden {
   display: none !important;
 }
+.pairOfActions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+.pairOfActions .cta {
+  padding-inline: 8px;
+  gap: 9px;
+  white-space: nowrap;
+}
+.free {
+  text-align: center;
+  font: 700 15px var(--narrow);
+  color: #c6c4da;
+}
+@media (min-width: 801px) {
+  .actions .pairOfActions .cta {
+    font-size: clamp(16px, 1.45vw, 24px);
+  }
+}
+@media (max-width: 800px), (max-aspect-ratio: 9/10) {
+  .pairOfActions {
+    gap: 12px;
+  }
+  .actions .pairOfActions .cta {
+    font-size: 19px;
+    padding-inline: 6px;
+  }
+}
