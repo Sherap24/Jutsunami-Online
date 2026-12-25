@@ -1,4 +1,4 @@
-import { advanceSign, cutaways, readSigns, signIndex } from '../shared'
+import { advanceSign, cutaways, modes, readSigns, signIndex } from '../shared'
 import type { Fighter, Match, Seat, ServerEvent, Sign } from '../shared'
 
 // Public state is serialized as a whole. Seat credentials and connections stay separate.
@@ -79,7 +79,9 @@ function countdown(room: Room, now: number, next: boolean) {
   state.turn = crypto.randomUUID()
   state.winner = null
   state.damage = 0
-  state.until = now + (next && state.round > 1 ? 1500 : 3000)
+  // Memory players need the full countdown to study every combo.
+  const quick = next && state.round > 1 && state.mode !== 'memory'
+  state.until = now + (quick ? 1500 : 3000)
   for (const player of state.players) {
     player!.progress = 0
     player!.alt = 0
@@ -149,6 +151,7 @@ export class Rooms {
       room: code,
       phase: 'lobby',
       maxHp: this.maxHp,
+      mode: 'next',
       round: 0,
       turn: '',
       sequence: [],
@@ -240,6 +243,13 @@ export class Rooms {
     }
     if (event.type === 'sign') {
       if (!play(room, seat, event, now)) return
+    } else if (event.type === 'mode') {
+      const mode = modes.find((m) => m === event.value)
+      if (seat !== 0 || !mode || mode === (state.mode ?? 'next')) return
+      if (state.phase !== 'lobby' && state.phase !== 'results') return
+      state.mode = mode
+      // Nobody should start a mode they did not agree to.
+      for (const player of state.players) if (player) player.ready = player.rematch = false
     } else {
       const vote = state.phase === 'lobby' ? 'ready' : state.phase === 'results' ? 'rematch' : null
       if (!vote || event.type !== vote || typeof event.value !== 'boolean') return

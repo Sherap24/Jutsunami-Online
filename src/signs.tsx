@@ -49,23 +49,45 @@ export function Hand({ sign }: { sign: Sign }) {
     </svg>
   )
 }
-export function Sequence({ combo, index }: { combo: Sign[]; index: number }) {
+// Hidden signs carry no name in the page, for screen readers as well as sighted players.
+export function Sequence({
+  combo,
+  index,
+  show = 'next',
+}: {
+  combo: Sign[]
+  index: number
+  show?: 'next' | 'all' | 'done'
+}) {
   return (
     <div className="sequence">
-      {combo.map((s, i) => (
-        <div
-          key={i}
-          className={i === index ? 'current' : i < index ? 'done' : ''}
-          data-testid={i === index ? 'prompt' : undefined}
-          data-sign={s}
-        >
-          <Hand sign={s} />
-          <b>
-            {i < index ? '✓ ' : ''}
-            {labels[s]}
-          </b>
-        </div>
-      ))}
+      {combo.map((s, i) => {
+        const visible = i < index || show === 'all' || (show === 'next' && i === index)
+        return (
+          <div
+            key={i}
+            className={
+              (i === index ? 'current' : i < index ? 'done' : '') + (visible ? '' : ' secret')
+            }
+            data-testid={i === index ? 'prompt' : undefined}
+            data-sign={visible ? s : undefined}
+            aria-label={visible ? undefined : 'Hidden sign'}
+            role={visible ? undefined : 'img'}
+          >
+            {visible ? (
+              <>
+                <Hand sign={s} />
+                <b>
+                  {i < index ? '✓ ' : ''}
+                  {labels[s]}
+                </b>
+              </>
+            ) : (
+              <span className="mystery">?</span>
+            )}
+          </div>
+        )
+      })}
     </div>
   )
 }

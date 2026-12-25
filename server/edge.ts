@@ -92,9 +92,18 @@ async function handle(req: Request, db: Database) {
   const event = input?.event
   const type = event?.type
   if (
-    !['check', 'create', 'join', 'resume', 'ready', 'sign', 'rematch', 'poll', 'leave'].includes(
-      type,
-    )
+    ![
+      'check',
+      'create',
+      'join',
+      'resume',
+      'ready',
+      'mode',
+      'sign',
+      'rematch',
+      'poll',
+      'leave',
+    ].includes(type)
   )
     return failure('Unknown room command.')
   if (type === 'sign' && !readSigns(event)) return failure('Invalid sign.')

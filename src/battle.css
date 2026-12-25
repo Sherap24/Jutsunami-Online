@@ -233,6 +233,34 @@ input:not([type='checkbox']) {
   color: var(--ice);
   border-color: var(--ice);
 }
+.sequence .secret {
+  border-style: dashed;
+}
+.sequence .mystery {
+  font: 43px/1 var(--comic);
+}
+.modes {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  margin: 14px 0;
+}
+.modes > div {
+  display: flex;
+  gap: 8px;
+}
+.modes button {
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid #53526b;
+  background: #191a2b;
+  font: 700 16px var(--narrow);
+}
+.modes button[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--gold);
+  border-color: var(--gold);
+}
 .practice {
   margin: 0;
 }

@@ -5,6 +5,9 @@ export const cutaways = ['Alien Pickup', 'Touch Grass', 'Talent Show'] as const
 export type Cutaway = (typeof cutaways)[number]
 export type AttackName = Cutaway | 'Aura Overload' | 'Six Seven'
 export type Seat = 0 | 1
+// Next reveals one sign at a time. Memory shows the combo only during the countdown.
+export const modes = ['next', 'memory'] as const
+export type Mode = (typeof modes)[number]
 export type Fighter = {
   name: string
   online: boolean
@@ -21,6 +24,7 @@ export type Match = {
   phase: 'lobby' | 'countdown' | 'battle' | 'attack' | 'results' | 'paused' | 'left'
   players: [Fighter | null, Fighter | null]
   maxHp: number
+  mode?: Mode // rooms saved by an older release have none, which means next
   round: number
   turn: string // unique per countdown, invalidate on pause
   sequence: Sign[]
@@ -34,6 +38,7 @@ export type ClientEvent =
   | { type: 'join'; name: string; room: string; token?: string }
   | { type: 'resume'; room: string; token: string }
   | { type: 'ready' | 'rematch'; value: boolean }
+  | { type: 'mode'; value: Mode }
   | { type: 'sign'; turn: string; index: number; signs: Sign[] }
   | { type: 'leave' }
   | { type: 'ping'; at: number }

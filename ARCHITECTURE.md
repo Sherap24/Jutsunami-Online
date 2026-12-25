@@ -18,6 +18,12 @@ The hand-tracking files are about 19 MB. Their folders carry the package version
 
 Opening camera setup starts the download at low priority, unless the browser asks to save data. It stops if the response lacks the one-year header, because the camera would then download the same file again.
 
+## Combo modes
+
+The host picks a mode in the lobby or on the results screen. Changing it withdraws both votes, so nobody starts a mode they did not see. **One at a time** (`next`, the default) shows the current sign and reveals the next one when it lands. **Memory** (`memory`) shows the whole combo during a three-second countdown, then hides it. A player stuck for six seconds sees the current sign again, so a duel cannot stall.
+
+The full sequence still reaches both browsers. Waiting for the server to reveal each sign would add a round trip per sign and favour the faster connection. A modified client can therefore read ahead. The page itself, including labels for screen readers, never contains a hidden sign.
+
 ## Attack selection
 
 The room chooses a random starting index into the list of comedy attacks. Rounds one and two take consecutive entries. A rematch advances the starting index by two, so the unused third gag opens the next duel. Resuming a turn keeps the assigned attack. From round three onward, Six Seven and Aura Overload alternate. The server sends the attack name and actual damage to both players. Each browser renders its own 2.5-second effect and synthesized audio. Skipping motion or muting sound has no effect on hit resolution.

@@ -290,8 +290,13 @@ function App() {
         match?.sequence.includes('67')
       ? 'warm'
       : 'hands'
-  const hint =
-    guide && frame && frame.hands === 1 && !frame.candidate
+  // Camera feedback must not give away a sign the player has to remember.
+  const recall = match?.mode === 'memory' && match.phase === 'battle'
+  const hint = recall
+    ? frame?.candidate === expected
+      ? frame?.hint
+      : 'What comes next?'
+    : guide && frame && frame.hands === 1 && !frame.candidate
       ? 'Show both hands, palms up'
       : expected && frame?.candidate && expected !== frame.candidate && expected !== '67'
         ? 'Try ' + labels[expected].toLowerCase() + ' next'
@@ -396,7 +401,9 @@ function App() {
             {camera === 'loading' && <div className="camInfo">Starting camera…</div>}
             {sim && (
               <div className="camInfo">
-                <Hand sign={match?.sequence[match.players[seat]?.progress ?? 0] ?? lesson} />
+                {!recall && (
+                  <Hand sign={match?.sequence[match.players[seat]?.progress ?? 0] ?? lesson} />
+                )}
                 <small>Dev input • 1 2 3 4</small>
               </div>
             )}
@@ -407,7 +414,7 @@ function App() {
                 {frame?.candidate ? labels[frame.candidate] : 'Scanning'}
               </div>
             )}
-            {guide && camera === 'ready' && (
+            {guide && !recall && camera === 'ready' && (
               <div className="beats" aria-label="Six Seven motion">
                 <b className={frame?.progress && frame.candidate === '67' ? 'lit' : ''}>Start</b>
                 <b className={frame?.candidate === '67' && frame.progress >= 2 / 3 ? 'lit' : ''}>
@@ -527,6 +534,7 @@ function App() {
               match={match}
               seat={seat}
               cameraReady={camera === 'ready'}
+              setMode={(value) => duel.current?.send({ type: 'mode', value })}
               ready={() =>
                 duel.current?.send({ type: 'ready', value: !match.players[seat]?.ready })
               }
@@ -536,6 +544,7 @@ function App() {
               match={match}
               seat={seat}
               cameraReady={camera === 'ready'}
+              setMode={(value) => duel.current?.send({ type: 'mode', value })}
               rematch={() =>
                 duel.current?.send({ type: 'rematch', value: !match.players[seat]?.rematch })
               }

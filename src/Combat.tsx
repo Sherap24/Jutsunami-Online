@@ -1,11 +1,11 @@
 import { useEffect, useState, useRef, type CSSProperties } from 'react'
-import type { Match, Seat, Fighter, Sign } from '../shared'
+import type { Match, Mode, Seat, Fighter, Sign } from '../shared'
 import { CutawayScene } from './Cutaways'
 import { Streaks } from './Streaks'
 import { impact, chime, fanfare } from './audio'
 import { Check, Copy, Download, RotateCcw, UserPlus, Crown, Share2 } from 'lucide-react'
 import { invite } from './client'
-import { alternative, cutaways } from '../shared'
+import { alternative, cutaways, modes } from '../shared'
 import { Sequence, tips, labels } from './signs'
 
 const faces = ['/ember.webp', '/frost.webp']
@@ -55,12 +55,37 @@ function Invite({ room }: { room: string }) {
     </div>
   )
 }
+const modeInfo = {
+  next: { name: 'One at a time', about: 'The next sign appears after you land the last one.' },
+  memory: { name: 'Memory', about: 'Study the combo in the countdown. Then it disappears.' },
+}
+type PickMode = { setMode: (mode: Mode) => void }
+function ModePicker({ match, seat, setMode }: Props & PickMode) {
+  const current = match.mode ?? 'next'
+  return (
+    <div className="modes">
+      {seat === 0 ? (
+        <div role="group" aria-label="Combo mode">
+          {modes.map((m) => (
+            <button key={m} aria-pressed={m === current} onClick={() => setMode(m)}>
+              {modeInfo[m].name}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <b>Mode • {modeInfo[current].name}</b>
+      )}
+      <small>{modeInfo[current].about}</small>
+    </div>
+  )
+}
 export function Lobby({
   match,
   seat,
   ready,
+  setMode,
   cameraReady,
-}: Props & { cameraReady: boolean; ready: () => void }) {
+}: Props & PickMode & { cameraReady: boolean; ready: () => void }) {
   const me = match.players[seat]!
   return (
     <section className="lobby center">
@@ -91,6 +116,7 @@ export function Lobby({
         <b className="vs">VS</b>
       </div>
       <Invite room={match.room} />
+      <ModePicker match={match} seat={seat} setMode={setMode} />
       <button disabled={!cameraReady} onClick={ready} className={'cta' + (me.ready ? ' alt' : '')}>
         {me.ready ? 'Cancel ready' : 'Ready up'} <Check />
       </button>
@@ -196,11 +222,26 @@ function Clock({ until, offset, paused }: { until: number; offset: number; pause
     </div>
   )
 }
+// A forgotten sign must not stall the duel, so it returns after a short wait.
+const FORGOTTEN = 6000
+function useForgotten(step: string, active: boolean) {
+  const [forgotten, set] = useState('')
+  useEffect(() => {
+    if (!active) return
+    const t = setTimeout(() => set(step), FORGOTTEN)
+    return () => clearTimeout(t)
+  }, [step, active])
+  return active && forgotten === step
+}
 export function Arena({ match: m, seat, offset }: { match: Match; seat: Seat; offset: number }) {
   const me = m.players[seat]!,
     attack = m.phase === 'attack',
     index = me.progress
   const next = m.sequence[index]
+  const memory = m.mode === 'memory'
+  const recall = memory && m.phase === 'battle'
+  const forgotten = useForgotten([m.turn, index, me.alt].join(), recall)
+  const show = attack || (memory && !recall) ? 'all' : recall && !forgotten ? 'done' : 'next'
   useEffect(() => {
     if (index > 0) chime(index)
   }, [index])
@@ -246,17 +287,21 @@ export function Arena({ match: m, seat, offset }: { match: Match; seat: Seat; of
       </div>
       <div className="prompts">
         <div className="eyebrow">
-          {m.attack} • {index}/{m.sequence.length}
+          {attack ? m.attack : 'Combo'} • {index}/{m.sequence.length}
         </div>
-        <Sequence combo={m.sequence} index={index} />
+        <Sequence combo={m.sequence} index={index} show={show} />
         <div className="hint">
           {attack
             ? m.winner === seat
               ? 'Direct hit!'
               : 'Ouch!'
-            : next === '67'
-              ? swapHint(me.alt ?? 0)
-              : tips[next]}
+            : show === 'done'
+              ? 'Make the next sign from memory'
+              : show === 'all'
+                ? 'Memorize the combo!'
+                : next === '67'
+                  ? swapHint(me.alt ?? 0)
+                  : tips[next]}
         </div>
       </div>
     </section>
@@ -313,9 +358,10 @@ export function Results({
   match: m,
   seat,
   rematch,
+  setMode,
   cameraReady,
   again,
-}: Props & { cameraReady: boolean; rematch: () => void; again: () => void }) {
+}: Props & PickMode & { cameraReady: boolean; rematch: () => void; again: () => void }) {
   const win = m.winner!,
     p = m.players[win]!,
     me = m.players[seat]!,
@@ -340,6 +386,7 @@ export function Results({
           </div>
         ))}
       </div>
+      <ModePicker match={m} seat={seat} setMode={setMode} />
       <button className="cta" disabled={!cameraReady} onClick={rematch}>
         <RotateCcw />
         {me.rematch ? 'Cancel rematch' : other.rematch ? 'Accept rematch' : 'Rematch'}
