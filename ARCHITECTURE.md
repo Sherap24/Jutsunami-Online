@@ -18,6 +18,10 @@ The hand-tracking files are about 19 MB. Their folders carry the package version
 
 Opening camera setup starts the download at low priority, unless the browser asks to save data. It stops if the response lacks the one-year header, because the camera would then download the same file again.
 
+## Cloudflare edition
+
+The same rules also run as one Durable Object per duel, with WebSockets and no polling. See [CLOUDFLARE.md](CLOUDFLARE.md).
+
 ## Attack selection
 
 The room chooses a random starting index into the list of comedy attacks. Rounds one and two take consecutive entries. A rematch advances the starting index by two, so the unused third gag opens the next duel. Resuming a turn keeps the assigned attack. From round three onward, Six Seven and Aura Overload alternate. The server sends the attack name and actual damage to both players. Each browser renders its own 2.5-second effect and synthesized audio. Skipping motion or muting sound has no effect on hit resolution.

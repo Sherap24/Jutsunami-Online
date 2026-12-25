@@ -22,6 +22,7 @@ export class Duel {
   private stopped = false
   private state = initial
   private attempts = 0
+  private pinged = 0
   private pending?: Extract<ClientEvent, { type: 'sign' }>
   private resend?: number
   private hello: ClientEvent
@@ -50,12 +51,21 @@ export class Duel {
   }
   private connect() {
     const ws = (this.ws = new WebSocket(
-      (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws',
+      (location.protocol === 'https:' ? 'wss://' : 'ws://') +
+        location.host +
+        '/ws' +
+        ('room' in this.hello ? '?room=' + this.hello.room : ''),
     ))
     let lastSeen = Date.now()
+    let beats = 0
     this.timer = window.setInterval(() => {
       if (Date.now() - lastSeen > 11000) ws.close()
-      else this.send({ type: 'ping', at: Date.now() })
+      else {
+        // A plain ping shows the line is alive. Cloudflare answers it without waking
+        // the room. Every fifth one also compares clocks.
+        this.pinged = Date.now()
+        this.send(++beats % 5 ? { type: 'ping' } : { type: 'ping', at: this.pinged })
+      }
     }, 3000)
     ws.onopen = () => {
       if (this.stopped) return ws.close()
@@ -82,8 +92,10 @@ export class Duel {
     if (this.stopped) return
     switch (event.type) {
       case 'pong': {
-        const rtt = Date.now() - event.at
-        this.publish({ rtt, offset: event.now + rtt / 2 - Date.now() })
+        const rtt = Date.now() - (event.at ?? this.pinged)
+        this.publish(
+          event.at === undefined ? { rtt } : { rtt, offset: event.now + rtt / 2 - Date.now() },
+        )
         break
       }
       case 'welcome': {

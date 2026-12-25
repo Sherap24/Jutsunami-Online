@@ -34,5 +34,11 @@ export default defineConfig({
       env: { HOST: '127.0.0.1', PORT: '4174', START_HP: '100' },
       url: 'http://127.0.0.1:4174/health',
     },
+    {
+      command: 'npx wrangler dev -c cloudflare/wrangler.jsonc --ip 127.0.0.1 --port 4176',
+      env: { WRANGLER_SEND_METRICS: 'false' },
+      url: 'http://127.0.0.1:4176',
+      timeout: 120_000,
+    },
   ],
 })

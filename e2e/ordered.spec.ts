@@ -30,7 +30,7 @@ for (const transport of ['ws', 'http']) {
           await route.fulfill({ response })
         })
       } else {
-        await page.routeWebSocket('**/ws', (socket) => {
+        await page.routeWebSocket(/\/ws(\?|$)/, (socket) => {
           const server = socket.connectToServer()
           server.onMessage((message) => {
             const event = JSON.parse(String(message))
