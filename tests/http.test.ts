@@ -111,7 +111,8 @@ test('a match survives a server outage shorter than the reconnect window', async
     world.lose = () => true
     await world.advance(50_000)
     world.lose = undefined
-    await world.advance(8000)
+    // A retry can be 6 seconds away, then the turn restarts with a 3 second countdown.
+    await world.advance(10_000)
     for (const player of [host, guest]) {
       assert.equal(player.error, '')
       assert.equal(player.match!.phase, 'battle')
