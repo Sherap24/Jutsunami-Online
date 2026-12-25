@@ -11,5 +11,5 @@
     "skipLibCheck": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["src", "server", "tests", "shared.ts", "*.config.ts", "e2e"]
+  "include": ["src", "server", "tests", "scripts", "shared.ts", "*.config.ts", "e2e"]
 }

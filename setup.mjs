@@ -1,35 +1,38 @@
 // Bootstrap local assets so player devices never contact a third-party CDN.
 import http from 'node:http'
 import { createHash } from 'node:crypto'
-import { cp, mkdir, readFile, writeFile } from 'node:fs/promises'
-const path = 'public/vision'
-await mkdir(path, { recursive: true })
-await cp('node_modules/@mediapipe/tasks-vision/wasm', path + '/wasm', { recursive: true })
+import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
+import { models, visionPaths } from './vision-assets.mjs'
 
-async function prepareModel(task, model, checksum) {
-  const file = path + '/' + model + '.task'
+await mkdir('public/vision', { recursive: true })
+const current = Object.values(visionPaths).map((path) => path.split('/')[2])
+for (const entry of await readdir('public/vision'))
+  if (!current.includes(entry)) await rm('public/vision/' + entry, { recursive: true })
+
+// The worker always asks for the module build. The other variants are never requested.
+for (const type of ['js', 'wasm']) {
+  const file = '/vision_wasm_module_internal.' + type
+  await cp('node_modules/@mediapipe/tasks-vision/wasm' + file, 'public' + visionPaths.wasm + file)
+}
+
+async function prepareModel({ task, name, checksum }, path) {
+  const file = 'public' + path
   const valid = (data) => createHash('sha256').update(data).digest('hex') === checksum
   if (valid(await readFile(file).catch(() => ''))) return
   http.setGlobalProxyFromEnv?.()
   const response = await fetch(
-    `https://storage.googleapis.com/mediapipe-models/${task}/${model}/float16/1/${model}.task`,
+    `https://storage.googleapis.com/mediapipe-models/${task}/${name}/float16/1/${name}.task`,
   )
-  if (!response.ok) throw Error(model + ' download failed: ' + response.status)
+  if (!response.ok) throw Error(name + ' download failed: ' + response.status)
   const data = Buffer.from(await response.arrayBuffer())
-  if (!valid(data)) throw Error('Unexpected model checksum for ' + model)
+  if (!valid(data)) throw Error('Unexpected model checksum for ' + name)
+  await mkdir(dirname(file), { recursive: true })
   await writeFile(file, data)
 }
 
-await prepareModel(
-  'hand_landmarker',
-  'hand_landmarker',
-  'fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1',
-)
-await prepareModel(
-  'pose_landmarker',
-  'pose_landmarker_lite',
-  '59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a',
-)
+await prepareModel(models.hand, visionPaths.hand)
+await prepareModel(models.pose, visionPaths.pose)
 
 // Ship dependency notices alongside the browser bundle.
 for (const pkg of [

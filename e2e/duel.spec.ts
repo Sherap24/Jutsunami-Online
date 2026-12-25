@@ -170,7 +170,7 @@ test('synthetic palm landmarks unlock setup and invalid room releases camera', a
   await expect(page.getByRole('alert')).toContainText('expired')
   await expect.poll(() => stream.evaluate((s) => s.active)).toBe(false)
   expect(sent.map((s) => JSON.parse(s)).filter((m) => m.type !== 'ping')).toEqual([
-    { type: 'join', room: 'NOTAROOM', name: 'Tester' },
+    { type: 'join', room: 'NOTAROOM', name: 'Tester', token: expect.any(String) },
   ])
 })
 test('practice, accessibility controls, and one-handed Six Seven', async ({ page }) => {

@@ -1,5 +1,6 @@
 import { readSigns } from '../shared'
-import { Rooms, type RoomRecord, silenceLimit, LOBBY_REPLACEMENT_DELAY } from './rooms'
+import { cacheControl } from './cache'
+import { Rooms, isSeatToken, type RoomRecord, silenceLimit, LOBBY_REPLACEMENT_DELAY } from './rooms'
 
 interface Statement {
   bind(...args: (number | string)[]): Omit<Statement, 'bind'>
@@ -97,6 +98,8 @@ async function handle(req: Request, db: Database) {
   )
     return failure('Unknown room command.')
   if (type === 'sign' && !readSigns(event)) return failure('Invalid sign.')
+  if (type === 'join' && event.token !== undefined && !isSeatToken(event.token))
+    return failure('Invalid seat.')
   const creating = type === 'create'
   const code = event.room ?? input.room
   if (!creating && (typeof code !== 'string' || !/^[A-HJ-NP-Z2-9]{10}$/.test(code)))
@@ -210,6 +213,10 @@ export default {
     if (!env.ASSETS) return new Response('Not found', { status: 404 })
     const res = await env.ASSETS.fetch(req)
     const headers = new Headers(res.headers)
+    // A missing file can fall back to the page, which must never be kept for a year.
+    const page = headers.get('content-type')?.startsWith('text/html')
+    if (res.ok || res.status === 304)
+      headers.set('Cache-Control', cacheControl(page ? '/' : url.pathname))
     headers.set('Referrer-Policy', 'no-referrer')
     headers.set('Permissions-Policy', 'camera=(self), microphone=()')
     return new Response(res.body, { status: res.status, headers })

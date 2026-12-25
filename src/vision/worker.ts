@@ -1,5 +1,6 @@
 import { FilesetResolver, HandLandmarker, PoseLandmarker } from '@mediapipe/tasks-vision'
 import { TemporalGate, type Frame } from './gate'
+import { paths } from './assets'
 
 export type Output = { ready: true } | { error: string } | { frame: Frame; turn?: string }
 export type Tracking = 'hands' | 'warm' | 'motion'
@@ -7,11 +8,11 @@ type Capture = { bitmap: ImageBitmap; at: number; tracking: Tracking; turn?: str
 
 async function run() {
   const files = await FilesetResolver.forVisionTasks(
-    new URL('/vision/wasm', self.location.origin).href,
+    new URL(paths.wasm, self.location.origin).href,
     true,
   )
   const model = await HandLandmarker.createFromOptions(files, {
-    baseOptions: { modelAssetPath: '/vision/hand_landmarker.task', delegate: 'CPU' },
+    baseOptions: { modelAssetPath: paths.hand, delegate: 'CPU' },
     runningMode: 'VIDEO',
     numHands: 2,
     minHandDetectionConfidence: 0.55,
@@ -30,7 +31,7 @@ async function run() {
     // both tasks still use the same cached WASM binary.
     const poseFiles = { ...files, wasmLoaderPath: files.wasmLoaderPath + '?pose' }
     void PoseLandmarker.createFromOptions(poseFiles, {
-      baseOptions: { modelAssetPath: '/vision/pose_landmarker_lite.task', delegate: 'CPU' },
+      baseOptions: { modelAssetPath: paths.pose, delegate: 'CPU' },
       runningMode: 'VIDEO',
       numPoses: 1,
       outputSegmentationMasks: false,

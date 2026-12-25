@@ -1,6 +1,7 @@
 import { createServer } from 'node:http'
 import { attachSocket } from './socket'
 import sirv from 'sirv'
+import { cacheControl } from './cache'
 
 const dev = process.argv.includes('--dev')
 const server = createServer()
@@ -12,7 +13,10 @@ const serve = dev
         server: { middlewareMode: true, hmr: { server, path: '/vite-hmr' } },
       })
     ).middlewares
-  : sirv('dist', { etag: true })
+  : sirv('dist', {
+      etag: true,
+      setHeaders: (res, path) => res.setHeader('Cache-Control', cacheControl(path)),
+    })
 
 server.on('request', (req, res) => {
   res.setHeader('Permissions-Policy', 'camera=(self), microphone=()')

@@ -18,7 +18,8 @@
     "predev": "node setup.mjs",
     "prebuild": "node setup.mjs",
     "pree2e": "npm run build",
-    "build:site": "node setup.mjs && npm run typecheck && node build-edge.mjs"
+    "build:site": "node setup.mjs && npm run typecheck && node build-edge.mjs",
+    "load": "tsx scripts/load-duels.ts"
   },
   "dependencies": {
     "@fontsource/anton": "^5.3.1",
