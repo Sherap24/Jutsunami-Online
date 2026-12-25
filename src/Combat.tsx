@@ -1,16 +1,93 @@
 import { useEffect, useState, useRef, type CSSProperties } from 'react'
-import type { Match, Seat, Fighter, Sign } from '../shared'
+import type { Match, Mode, Seat, Fighter, Sign } from '../shared'
 import { CutawayScene } from './Cutaways'
 import { Streaks } from './Streaks'
 import { impact, chime, fanfare } from './audio'
-import { Check, Copy, Download, RotateCcw, UserPlus, Crown, Share2 } from 'lucide-react'
+import {
+  Check,
+  Copy,
+  Download,
+  RotateCcw,
+  UserPlus,
+  Crown,
+  Share2,
+  Video,
+  VideoOff,
+} from 'lucide-react'
 import { invite } from './client'
-import { alternative, cutaways } from '../shared'
+import { videoSupported, type VideoStatus } from './video'
+import { alternative, cutaways, modes } from '../shared'
 import { Sequence, tips, labels } from './signs'
 
 const faces = ['/ember.webp', '/frost.webp']
 const seats = [0, 1] as const
 type Props = { match: Match; seat: Seat }
+export type Call = {
+  status: VideoStatus
+  own?: MediaStream
+  rival?: MediaStream
+  toggle: () => void
+}
+
+function Picture({ stream, own, label }: { stream: MediaStream; own?: boolean; label: string }) {
+  const video = useRef<HTMLVideoElement>(null)
+  const track = stream.getVideoTracks()[0]
+  const [paused, setPaused] = useState(track.muted)
+  useEffect(() => {
+    const element = video.current!
+    element.srcObject = stream
+    void element.play().catch(() => {})
+    return () => {
+      element.srcObject = null
+    }
+  }, [stream])
+  useEffect(() => {
+    const update = () => setPaused(track.muted)
+    update()
+    track.addEventListener('mute', update)
+    track.addEventListener('unmute', update)
+    return () => {
+      track.removeEventListener('mute', update)
+      track.removeEventListener('unmute', update)
+    }
+  }, [track])
+  return (
+    <div className={'picture' + (own ? ' own' : '')}>
+      <video ref={video} aria-label={label} autoPlay muted playsInline />
+      {paused && <span>Camera paused</span>}
+    </div>
+  )
+}
+/** The rival's video when it is live, otherwise their character. */
+function Face({ match, i, seat, call }: Props & { i: Seat; call: Call }) {
+  const name = match.players[i]?.name
+  if (i === seat || !call.rival || call.status !== 'live') return <img src={faces[i]} alt="" />
+  return <Picture stream={call.rival} label={name + ' on live video'} />
+}
+function VideoPanel({ match, seat, call }: Props & { call: Call }) {
+  if (!videoSupported) return null
+  const rival = match.players[1 - seat]
+  const name = rival?.name ?? 'your friend'
+  const on = call.status !== 'off'
+  const about = {
+    off: rival?.video
+      ? name + ' wants to play on video. You will see each other. No sound.'
+      : 'You see each other only after you both turn it on. No sound.',
+    waiting: 'Waiting for ' + name + ' to turn on video.',
+    connecting: 'Connecting video…',
+    live: name + ' can see you.',
+    failed: 'Video could not connect. The duel still works. Turn it off and on to try again.',
+  }[call.status]
+  return (
+    <div className="videoPanel">
+      <button aria-pressed={on} onClick={call.toggle}>
+        {on ? <VideoOff /> : <Video />}
+        {on ? 'Turn off video' : 'Turn on live video'}
+      </button>
+      <small role="status">{about}</small>
+    </div>
+  )
+}
 
 function Invite({ room }: { room: string }) {
   const input = useRef<HTMLInputElement>(null)
@@ -55,12 +132,38 @@ function Invite({ room }: { room: string }) {
     </div>
   )
 }
+const modeInfo = {
+  next: { name: 'One at a time', about: 'The next sign appears after you land the last one.' },
+  memory: { name: 'Memory', about: 'Study the combo in the countdown. Then it disappears.' },
+}
+type PickMode = { setMode: (mode: Mode) => void }
+function ModePicker({ match, seat, setMode }: Props & PickMode) {
+  const current = match.mode ?? 'next'
+  return (
+    <div className="modes">
+      {seat === 0 ? (
+        <div role="group" aria-label="Combo mode">
+          {modes.map((m) => (
+            <button key={m} aria-pressed={m === current} onClick={() => setMode(m)}>
+              {modeInfo[m].name}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <b>Mode • {modeInfo[current].name}</b>
+      )}
+      <small>{modeInfo[current].about}</small>
+    </div>
+  )
+}
 export function Lobby({
   match,
   seat,
   ready,
+  setMode,
   cameraReady,
-}: Props & { cameraReady: boolean; ready: () => void }) {
+  call,
+}: Props & PickMode & { cameraReady: boolean; ready: () => void; call: Call }) {
   const me = match.players[seat]!
   return (
     <section className="lobby center">
@@ -71,7 +174,11 @@ export function Lobby({
           const p = match.players[i]
           return (
             <div key={i} className={'slot p' + i + (!p ? ' empty' : '')}>
-              <img src={faces[i]} alt="" />
+              {i === seat && call.own && call.status !== 'off' ? (
+                <Picture stream={call.own} own label="Your camera" />
+              ) : (
+                <Face match={match} seat={seat} i={i} call={call} />
+              )}
               <div>
                 <h3>{p?.name ?? 'Waiting…'}</h3>
                 <small>
@@ -91,6 +198,10 @@ export function Lobby({
         <b className="vs">VS</b>
       </div>
       <Invite room={match.room} />
+      <div className="options">
+        <VideoPanel match={match} seat={seat} call={call} />
+        <ModePicker match={match} seat={seat} setMode={setMode} />
+      </div>
       <button disabled={!cameraReady} onClick={ready} className={'cta' + (me.ready ? ' alt' : '')}>
         {me.ready ? 'Cancel ready' : 'Ready up'} <Check />
       </button>
@@ -196,11 +307,26 @@ function Clock({ until, offset, paused }: { until: number; offset: number; pause
     </div>
   )
 }
-export function Arena({ match: m, seat, offset }: { match: Match; seat: Seat; offset: number }) {
+// A forgotten sign must not stall the duel, so it returns after a short wait.
+const FORGOTTEN = 6000
+function useForgotten(step: string, active: boolean) {
+  const [forgotten, set] = useState('')
+  useEffect(() => {
+    if (!active) return
+    const t = setTimeout(() => set(step), FORGOTTEN)
+    return () => clearTimeout(t)
+  }, [step, active])
+  return active && forgotten === step
+}
+export function Arena({ match: m, seat, offset, call }: Props & { offset: number; call: Call }) {
   const me = m.players[seat]!,
     attack = m.phase === 'attack',
     index = me.progress
   const next = m.sequence[index]
+  const memory = m.mode === 'memory'
+  const recall = memory && m.phase === 'battle'
+  const forgotten = useForgotten([m.turn, index, me.alt].join(), recall)
+  const show = attack || (memory && !recall) ? 'all' : recall && !forgotten ? 'done' : 'next'
   useEffect(() => {
     if (index > 0) chime(index)
   }, [index])
@@ -225,7 +351,7 @@ export function Arena({ match: m, seat, offset }: { match: Match; seat: Seat; of
             key={i}
             className={'fighter p' + i + (attack ? (m.winner === i ? ' casting' : ' hitstop') : '')}
           >
-            <img src={faces[i]} alt="" />
+            <Face match={m} seat={seat} i={i} call={call} />
           </div>
         ))}
         {attack ? (
@@ -246,17 +372,21 @@ export function Arena({ match: m, seat, offset }: { match: Match; seat: Seat; of
       </div>
       <div className="prompts">
         <div className="eyebrow">
-          {m.attack} • {index}/{m.sequence.length}
+          {attack ? m.attack : 'Combo'} • {index}/{m.sequence.length}
         </div>
-        <Sequence combo={m.sequence} index={index} />
+        <Sequence combo={m.sequence} index={index} show={show} />
         <div className="hint">
           {attack
             ? m.winner === seat
               ? 'Direct hit!'
               : 'Ouch!'
-            : next === '67'
-              ? swapHint(me.alt ?? 0)
-              : tips[next]}
+            : show === 'done'
+              ? 'Make the next sign from memory'
+              : show === 'all'
+                ? 'Memorize the combo!'
+                : next === '67'
+                  ? swapHint(me.alt ?? 0)
+                  : tips[next]}
         </div>
       </div>
     </section>
@@ -313,9 +443,12 @@ export function Results({
   match: m,
   seat,
   rematch,
+  setMode,
   cameraReady,
   again,
-}: Props & { cameraReady: boolean; rematch: () => void; again: () => void }) {
+  call,
+}: Props &
+  PickMode & { call: Call; cameraReady: boolean; rematch: () => void; again: () => void }) {
   const win = m.winner!,
     p = m.players[win]!,
     me = m.players[seat]!,
@@ -328,7 +461,12 @@ export function Results({
         <Crown /> {m.round} rounds • {p.hp} HP left
       </div>
       <h2>{win === seat ? 'Victory!' : 'Defeat!'}</h2>
-      <img src={faces[win]} alt="" />
+      <div className="finish">
+        <img src={faces[win]} alt="" />
+        {call.status === 'live' && call.rival && (
+          <Picture stream={call.rival} label={other.name + ' on live video'} />
+        )}
+      </div>
       <h3 data-testid="winner">{p.name} wins!</h3>
       <p>{win === seat ? 'Those hands are a public menace.' : 'Your training arc starts now.'}</p>
       <div className="stats">
@@ -339,6 +477,10 @@ export function Results({
             {seconds(m.players[i]!.fastest)}
           </div>
         ))}
+      </div>
+      <div className="options">
+        <ModePicker match={m} seat={seat} setMode={setMode} />
+        <VideoPanel match={m} seat={seat} call={call} />
       </div>
       <button className="cta" disabled={!cameraReady} onClick={rematch}>
         <RotateCcw />

@@ -174,7 +174,12 @@ export function Trial({ trial }: { trial: ReturnType<typeof useTrial> }) {
       <Sequence combo={chain} index={index} />
       <ol className="splits" aria-label="Seconds per sign">
         {chain.map((sign, i) => (
-          <li key={i} aria-label={labels[sign] + ' ' + (times[i] ? seconds(times[i]) : 'not done')}>
+          <li
+            key={i} // Later signs stay hidden, for screen readers too.
+            aria-label={
+              times[i] ? labels[sign] + ' ' + seconds(times[i]) : `Sign ${i + 1} not done`
+            }
+          >
             {times[i] ? seconds(times[i]) : '–'}
           </li>
         ))}

@@ -1,13 +1,13 @@
 import type { Server } from 'node:http'
 import { WebSocket, WebSocketServer } from 'ws'
 import { Rooms } from './rooms'
-import type { ServerEvent } from '../shared'
+import { maxMessage, type ServerEvent } from '../shared'
 
 export function attachSocket(server: Server) {
   const rooms = new Rooms(Number(process.env.START_HP ?? 100))
-  const sockets = new WebSocketServer({ noServer: true, maxPayload: 1024 })
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: maxMessage })
   server.on('upgrade', (req, socket, head) => {
-    if (req.url !== '/ws') {
+    if (req.url?.split('?')[0] !== '/ws') {
       // Vite owns its HMR upgrades. Do not leave unknown protocols hanging.
       if (!req.url?.startsWith('/vite-hmr')) socket.destroy()
       return

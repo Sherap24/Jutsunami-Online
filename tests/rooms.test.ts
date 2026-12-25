@@ -317,3 +317,96 @@ test('socket lobby seats survive five minutes away and expire at ten minutes', (
   rooms.receive(guest.send, { type: 'join', room: expired, name: 'Guest' }, 1600001)
   assert.equal(guest.last?.type, 'error')
 })
+
+test('only the host changes the mode, between matches, and doing so withdraws votes', () => {
+  const rooms = new Rooms(34)
+  const a = peer(),
+    b = peer()
+  const send = (player: typeof a, event: object, now: number) =>
+    rooms.receive(player.send, event, now)
+  send(a, { type: 'create', name: 'Ada' }, 0)
+  assert.equal(a.state.mode, 'next')
+  send(b, { type: 'join', name: 'Bob', room: a.state.room }, 0)
+  send(b, { type: 'ready', value: true }, 0)
+  send(b, { type: 'mode', value: 'memory' }, 1)
+  for (const value of ['hard', null, 'next']) send(a, { type: 'mode', value }, 1)
+  assert.equal(a.state.mode, 'next')
+  assert.equal(a.state.players[1]?.ready, true)
+  send(a, { type: 'mode', value: 'memory' }, 2)
+  assert.equal(b.state.mode, 'memory')
+  assert.equal(b.state.players[1]?.ready, false)
+  for (const p of [a, b]) send(p, { type: 'ready', value: true }, 3)
+  for (const now of [4, 3003]) {
+    send(a, { type: 'mode', value: 'next' }, now)
+    assert.equal(a.state.mode, 'memory')
+  }
+  const { turn, sequence } = a.state
+  send(a, { type: 'sign', turn, index: 0, signs: sequence }, 3100)
+  rooms.tick(a.state.until)
+  assert.equal(a.state.phase, 'results')
+  send(b, { type: 'rematch', value: true }, 6000)
+  send(a, { type: 'mode', value: 'next' }, 6001)
+  assert.equal(b.state.mode, 'next')
+  assert.equal(b.state.players[1]?.rematch, false)
+})
+
+test('memory mode gives every round the full countdown', () => {
+  for (const [mode, wait] of [
+    ['next', 1500],
+    ['memory', 3000],
+  ] as const) {
+    const rooms = new Rooms()
+    const a = peer(),
+      b = peer()
+    rooms.receive(a.send, { type: 'create', name: 'Ada' }, 0)
+    rooms.receive(b.send, { type: 'join', name: 'Bob', room: a.state.room }, 0)
+    rooms.receive(a.send, { type: 'mode', value: mode }, 0)
+    for (const p of [a, b]) rooms.receive(p.send, { type: 'ready', value: true }, 0)
+    assert.equal(a.state.until, 3000)
+    rooms.tick(3000)
+    const { turn, sequence } = a.state
+    rooms.receive(a.send, { type: 'sign', turn, index: 0, signs: sequence }, 3100)
+    const end = a.state.until
+    rooms.tick(end)
+    assert.equal(a.state.round, 2)
+    assert.equal(a.state.until - end, wait)
+  }
+})
+
+test('video details pass between two players only while both agree', () => {
+  const rooms = new Rooms(34)
+  const a = peer(),
+    b = peer()
+  const heard: unknown[] = []
+  const listen = (event: Parameters<typeof b.send>[0]) => {
+    if (event.type === 'signal') heard.push(event.data)
+    b.send(event)
+  }
+  const data = { id: 'one', description: { type: 'offer', sdp: 'v=0' } }
+  rooms.receive(a.send, { type: 'create', name: 'Ada' }, 0)
+  rooms.receive(listen, { type: 'join', name: 'Bob', room: a.state.room }, 0)
+  const { token } = rooms.only!.sessions[1]!
+  rooms.receive(a.send, { type: 'signal', data }, 0)
+  rooms.receive(a.send, { type: 'video', value: true }, 0)
+  rooms.receive(a.send, { type: 'video', value: 'yes' }, 0)
+  rooms.receive(a.send, { type: 'signal', data }, 0)
+  assert.equal(b.state.players[0]?.video, true)
+  assert.deepEqual(heard, [])
+  rooms.receive(listen, { type: 'video', value: true }, 0)
+  rooms.receive(a.send, { type: 'signal', data }, 0)
+  assert.deepEqual(heard, [data])
+  assert.ok(!JSON.stringify(rooms.only).includes('v=0'))
+
+  for (const p of [a.send, listen]) rooms.receive(p, { type: 'ready', value: true }, 1)
+  assert.equal(a.state.phase, 'countdown')
+  assert.deepEqual(
+    a.state.players.map((p) => p?.video),
+    [true, true],
+  )
+  // A returning browser has to agree again.
+  rooms.disconnect(listen, 2)
+  rooms.receive(listen, { type: 'resume', room: a.state.room, token }, 3)
+  assert.equal(a.state.players[1]?.video, false)
+  rooms.receive(a.send, { type: 'signal', data }, 4)
+  assert.equal(heard.length, 1)
+})

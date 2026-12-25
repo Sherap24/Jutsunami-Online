@@ -18,6 +18,26 @@ The hand-tracking files are about 19 MB. Their folders carry the package version
 
 Opening camera setup starts the download at low priority, unless the browser asks to save data. It stops if the response lacks the one-year header, because the camera would then download the same file again.
 
+## Combo modes
+
+The host picks a mode in the lobby or on the results screen. Changing it withdraws both votes, so nobody starts a mode they did not see. **One at a time** (`next`, the default) shows the current sign and reveals the next one when it lands. **Memory** (`memory`) shows the whole combo during a three-second countdown, then hides it. A player stuck for six seconds sees the current sign again, so a duel cannot stall.
+
+The full sequence still reaches both browsers. Waiting for the server to reveal each sign would add a round trip per sign and favour the faster connection. A modified client can therefore read ahead. The page itself, including labels for screen readers, never contains a hidden sign.
+
+## Live video
+
+Friends can see each other in the lobby, duel and results. `src/video.ts` runs one silent WebRTC call while both players have it turned on. Either can stop at once, and a reload always asks again. The host makes each offer. Three attempts of 15 seconds each run before the game says video failed. The duel never waits for video.
+
+- The room keeps only each player's yes or no. It passes connection details between the two players and never saves them.
+- Camera recovery replaces the track inside the same call.
+- Sending is capped at 600 kbps and 20 frames a second to leave phones room for hand tracking.
+- Directly connected players can learn each other's IP address. That is acceptable between invited friends, not between strangers.
+- The Sites edition polls over HTTP and has no live video.
+
+## Cloudflare edition
+
+The same rules also run as one Durable Object per duel, with WebSockets and no polling. See [CLOUDFLARE.md](CLOUDFLARE.md).
+
 ## Attack selection
 
 The room chooses a random starting index into the list of comedy attacks. Rounds one and two take consecutive entries. A rematch advances the starting index by two, so the unused third gag opens the next duel. Resuming a turn keeps the assigned attack. From round three onward, Six Seven and Aura Overload alternate. The server sends the attack name and actual damage to both players. Each browser renders its own 2.5-second effect and synthesized audio. Skipping motion or muting sound has no effect on hit resolution.

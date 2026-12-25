@@ -56,6 +56,9 @@ test('time trial keeps a best per route and cancels interrupted runs', async ({ 
   await expect(done).toHaveCount(0)
   await phase(page, 'running')
   await expect(done).toHaveCount(0)
+  // Only the current sign is named anywhere in the drill.
+  await expect(page.locator('.trial .sequence [data-sign]')).toHaveCount(1)
+  await expect(page.locator('.trial .splits [aria-label*="Six Seven"]')).toHaveCount(0)
   await press('1') // Wrong sign.
   await expect(done).toHaveCount(0)
   await press('213')

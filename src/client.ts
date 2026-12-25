@@ -1,5 +1,6 @@
 import { advanceSign, signIndex } from '../shared'
 import { HttpTransport } from './http'
+import { LiveVideo, type VideoStatus } from './video'
 import type { ClientEvent, ServerEvent, Seat, Match, Sign } from '../shared'
 
 export const invite = (room: string) => location.origin + '/?room=' + room
@@ -11,10 +12,23 @@ export type Connection = {
   offset: number
   rtt: number
   error?: string
+  video: VideoStatus
+  rival?: MediaStream
 }
-export const initial: Connection = { seat: 0, status: 'Connecting…', offset: 0, rtt: 0 }
+export const initial: Connection = {
+  video: 'off',
+  seat: 0,
+  status: 'Connecting…',
+  offset: 0,
+  rtt: 0,
+}
 
 export class Duel {
+  readonly video = new LiveVideo(
+    (event) => this.send(event),
+    (video, rival) => this.publish({ video, rival }),
+    () => (this.hello.type === 'resume' ? this.hello : undefined),
+  )
   private http?: HttpTransport
   private ws?: WebSocket
   private timer?: number
@@ -22,6 +36,7 @@ export class Duel {
   private stopped = false
   private state = initial
   private attempts = 0
+  private pinged = 0
   private pending?: Extract<ClientEvent, { type: 'sign' }>
   private resend?: number
   private hello: ClientEvent
@@ -50,12 +65,21 @@ export class Duel {
   }
   private connect() {
     const ws = (this.ws = new WebSocket(
-      (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws',
+      (location.protocol === 'https:' ? 'wss://' : 'ws://') +
+        location.host +
+        '/ws' +
+        ('room' in this.hello ? '?room=' + this.hello.room : ''),
     ))
     let lastSeen = Date.now()
+    let beats = 0
     this.timer = window.setInterval(() => {
       if (Date.now() - lastSeen > 11000) ws.close()
-      else this.send({ type: 'ping', at: Date.now() })
+      else {
+        // A plain ping shows the line is alive. Cloudflare answers it without waking
+        // the room. Every fifth one also compares clocks.
+        this.pinged = Date.now()
+        this.send(++beats % 5 ? { type: 'ping' } : { type: 'ping', at: this.pinged })
+      }
     }, 3000)
     ws.onopen = () => {
       if (this.stopped) return ws.close()
@@ -82,8 +106,10 @@ export class Duel {
     if (this.stopped) return
     switch (event.type) {
       case 'pong': {
-        const rtt = Date.now() - event.at
-        this.publish({ rtt, offset: event.now + rtt / 2 - Date.now() })
+        const rtt = Date.now() - (event.at ?? this.pinged)
+        this.publish(
+          event.at === undefined ? { rtt } : { rtt, offset: event.now + rtt / 2 - Date.now() },
+        )
         break
       }
       case 'welcome': {
@@ -93,11 +119,16 @@ export class Duel {
         history.replaceState(null, '', invite(room))
         this.hello = { type: 'resume', room, token }
         this.publish({ seat, status: 'Online' })
+        this.video.welcome()
         break
       }
       case 'state':
         this.reconcile(event.state)
+        this.video.sync(event.state, this.state.seat)
         if (event.state.phase === 'left') this.stop(false)
+        break
+      case 'signal':
+        this.video.signal(event.data)
         break
       case 'error':
         this.publish({ error: event.message })
@@ -165,6 +196,7 @@ export class Duel {
     if (this.http) this.http.stop(leave)
     else if (leave) this.send({ type: 'leave' })
     this.stopped = true
+    this.video.close()
     if (this.hello.type === 'resume') sessionStorage.removeItem('seat:' + this.hello.room)
     clearInterval(this.timer)
     clearTimeout(this.retry)

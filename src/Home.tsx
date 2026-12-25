@@ -1,4 +1,5 @@
 import { ArrowRight, CircleHelp, Crosshair, Play, Swords, ShieldCheck } from 'lucide-react'
+import { videoSupported } from './video'
 import { useEffect, useState } from 'react'
 import { Sequence } from './signs'
 
@@ -102,7 +103,9 @@ export function Home({
       <footer>
         <span>
           <ShieldCheck />
-          Your camera stays on your device
+          {videoSupported
+            ? 'Your camera stays private unless you share it'
+            : 'Your camera stays on your device'}
         </span>
         <button className="demoBtn" aria-label="Watch demo" onClick={demo}>
           <Play fill="currentColor" />

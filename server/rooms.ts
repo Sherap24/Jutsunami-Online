@@ -1,10 +1,10 @@
-import { advanceSign, cutaways, readSigns, signIndex } from '../shared'
-import type { Fighter, Match, Seat, ServerEvent, Sign } from '../shared'
+import { advanceSign, cutaways, modes, readSigns, signIndex } from '../shared'
+import type { Fighter, Match, Seat, ServerEvent, Sign, Signal } from '../shared'
 
 // Public state is serialized as a whole. Seat credentials and connections stay separate.
-type Peer = (event: ServerEvent) => void
+export type Peer = (event: ServerEvent) => void
 type Session = { token: string; peer: Peer | null; expires: number }
-type Room = {
+export type Room = {
   state: Match
   sessions: [Session, Session?]
   idleUntil: number
@@ -18,6 +18,8 @@ const LOBBY_RECONNECT = 10 * 60_000
 const reconnectWindow = (phase: Match['phase']) => (phase === 'lobby' ? LOBBY_RECONNECT : RECONNECT)
 export const silenceLimit = (phase: Match['phase']) => OFFLINE + reconnectWindow(phase)
 export const LOBBY_REPLACEMENT_DELAY = OFFLINE + RECONNECT
+// How long a connected player may go without a sign of life on Cloudflare.
+export const silent = 15_000
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
 // Web Crypto works in Node and in the hosted worker.
@@ -31,6 +33,11 @@ export const isSeatToken = (token: unknown): token is string =>
   typeof token === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(token)
 const repeatsJoin = (room: Room, event: Record<string, unknown>) =>
   event.type === 'join' && isSeatToken(event.token) && room.sessions[1]?.token === event.token
+
+export const roomCode = (digits: number) =>
+  Array.from({ length: digits }, () => ALPHABET[randomInt(ALPHABET.length)]).join('')
+export const isRoomCode = (code: unknown): code is string =>
+  typeof code === 'string' && /^[A-HJ-NP-Z2-9]{10}$/.test(code)
 
 export type RoomRecord = {
   room: Room
@@ -79,7 +86,9 @@ function countdown(room: Room, now: number, next: boolean) {
   state.turn = crypto.randomUUID()
   state.winner = null
   state.damage = 0
-  state.until = now + (next && state.round > 1 ? 1500 : 3000)
+  // Memory players need the full countdown to study every combo.
+  const quick = next && state.round > 1 && state.mode !== 'memory'
+  state.until = now + (quick ? 1500 : 3000)
   for (const player of state.players) {
     player!.progress = 0
     player!.alt = 0
@@ -132,6 +141,7 @@ export class Rooms {
   constructor(
     private readonly maxHp = 100,
     private readonly digits = 6,
+    private readonly code?: string,
   ) {
     if (!Number.isInteger(maxHp) || maxHp < 1 || maxHp > 1000) {
       throw new Error('START_HP must be an integer from 1 to 1000')
@@ -141,14 +151,13 @@ export class Rooms {
   private create(name: string): Room {
     let code: string
     do {
-      code = Array.from({ length: this.digits }, () => ALPHABET[randomInt(ALPHABET.length)]).join(
-        '',
-      )
+      code = this.code ?? roomCode(this.digits)
     } while (this.rooms.has(code))
     const state: Match = {
       room: code,
       phase: 'lobby',
       maxHp: this.maxHp,
+      mode: 'next',
       round: 0,
       turn: '',
       sequence: [],
@@ -203,6 +212,44 @@ export class Rooms {
     for (const room of this.rooms.values()) this.advance(room, now)
   }
 
+  /** The room, where this instance hosts a single one. */
+  get only(): Room | undefined {
+    return this.rooms.values().next().value
+  }
+
+  /** Whether this token belongs to a player in the room. */
+  seated(token: unknown) {
+    return !!this.only?.sessions.some((s) => s && s.token === token)
+  }
+
+  /** When this room next changes without input. */
+  deadline(room: Room) {
+    return Math.min(
+      room.idleUntil,
+      room.state.until || Infinity,
+      ...room.sessions.map((s) => s!.expires),
+    )
+  }
+
+  /** Reload a saved room with the players who are still connected. */
+  restore(room: Room, peers: (Peer | null)[], now: number) {
+    this.rooms.set(room.state.room, room)
+    room.sessions.forEach((session, index) => {
+      const peer = peers[index]
+      const online = room.state.players[index]!.online
+      session!.peer = null
+      // JSON stores Infinity as null.
+      session!.expires ??= Infinity
+      if (!online) return
+      session!.peer = peer ?? (() => {})
+      this.active.set(session!.peer, { room, seat: index as Seat })
+    })
+    // A connection that ended while the room was unloaded counts as lost now.
+    room.sessions.forEach((session, index) => {
+      if (session!.peer && !peers[index]) this.disconnect(session!.peer, now)
+    })
+  }
+
   disconnect(peer: Peer, now: number) {
     const active = this.active.get(peer)
     if (!active) return
@@ -215,6 +262,7 @@ export class Rooms {
     player.online = false
     player.ready = false
     player.rematch = false
+    player.video = false
     // An earned hit (including a KO) still resolves during a disconnect.
     if (['countdown', 'battle', 'paused'].includes(room.state.phase)) pause(room)
     broadcast(room, now)
@@ -223,8 +271,11 @@ export class Rooms {
   receive(peer: Peer, message: unknown, now: number) {
     if (!message || typeof message !== 'object') return
     const event = message as Record<string, unknown>
-    if (event.type === 'ping' && typeof event.at === 'number' && Number.isFinite(event.at)) {
-      return peer({ type: 'pong', at: event.at, now })
+    if (event.type === 'ping') {
+      if (event.at === undefined) return peer({ type: 'pong' })
+      if (typeof event.at === 'number' && Number.isFinite(event.at))
+        return peer({ type: 'pong', at: event.at, now })
+      return
     }
     const active = this.active.get(peer)
     if (!active) return this.enter(peer, event, now)
@@ -238,8 +289,25 @@ export class Rooms {
       this.active.delete(peer)
       return this.close(room, now)
     }
+    if (event.type === 'signal') {
+      // Both players must have agreed. Nothing here is saved or broadcast.
+      if (event.data && typeof event.data === 'object' && state.players.every((p) => p?.video))
+        room.sessions[1 - seat]!.peer?.({ type: 'signal', data: event.data as Signal })
+      return
+    }
     if (event.type === 'sign') {
       if (!play(room, seat, event, now)) return
+    } else if (event.type === 'video') {
+      const player = state.players[seat]!
+      if (typeof event.value !== 'boolean' || event.value === (player.video ?? false)) return
+      player.video = event.value
+    } else if (event.type === 'mode') {
+      const mode = modes.find((m) => m === event.value)
+      if (seat !== 0 || !mode || mode === (state.mode ?? 'next')) return
+      if (state.phase !== 'lobby' && state.phase !== 'results') return
+      state.mode = mode
+      // Nobody should start a mode they did not agree to.
+      for (const player of state.players) if (player) player.ready = player.rematch = false
     } else {
       const vote = state.phase === 'lobby' ? 'ready' : state.phase === 'results' ? 'rematch' : null
       if (!vote || event.type !== vote || typeof event.value !== 'boolean') return
@@ -247,9 +315,10 @@ export class Rooms {
       if (player[vote] === event.value) return
       player[vote] = event.value
       if (state.players.every((p) => p?.online && p[vote])) {
+        const [host, guest] = state.players
         state.players = [
-          fighter(state.players[0]!.name, this.maxHp),
-          fighter(state.players[1]!.name, this.maxHp),
+          { ...fighter(host!.name, this.maxHp), video: host!.video },
+          { ...fighter(guest!.name, this.maxHp), video: guest!.video },
         ]
         if (vote === 'rematch') room.opener = (room.opener + 2) % cutaways.length
         state.round = 0

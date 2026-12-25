@@ -51,3 +51,16 @@ Imported the ten game commits into Sherap24/Jutsunami-Online. The game tree at 8
 - Hosted clients now sleep through countdowns and attacks and poll more slowly before voting. In a simulated two-minute session, requests fell from 253 to 171. With 100 rooms playing nonstop, requests fell from 435 to 321 per second. A lost join reply no longer locks a guest out, and clients retry for at least 70 seconds.
 - Hand-tracking files moved to versioned folders with one-year caching and start downloading at camera setup. In Chromium against the Node server, a second visit downloaded none of them. The live Sites release already compresses the WASM and answers repeat visits with 304, so the gain there is skipping that check and an earlier start, if Sites applies public/_headers.
 - `npm run load` simulates many rooms on a virtual clock. No live load test has been run, so the 100-room cap stays.
+
+## Hidden combos
+
+- Duels and practice reveal one sign at a time. A host-selected Memory mode shows the combo only during the countdown. All 61 Node tests and 31 Chromium scenarios passed after merging the Cloudflare edition, including Memory over WebSocket and HTTP. Untested with physical cameras.
+
+## Cloudflare edition
+
+- Added an optional edition with one Durable Object per duel and WebSockets. Unit tests wipe the room's memory before every event. A browser test plays a match, reload and rematch on Cloudflare's local runtime. On that runtime, 300 simultaneous matches all finished. Not deployed, and real network behaviour is untested.
+
+## Live video
+
+- Invited friends can turn on silent video over WebSocket editions. Both must agree. A Chromium test with fake cameras covers consent, a full match, a dropped connection, a camera restart, stopping mid-duel and a reload, on Node and on Cloudflare's local runtime. The Cloudflare relay, real cameras, Safari and phone load are untested.
+- The Cloudflare room now answers a browser's close, which cut a ten-second reconnect wait.
