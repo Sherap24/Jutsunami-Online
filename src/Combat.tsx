@@ -30,10 +30,22 @@ export type Call = {
   toggle: () => void
 }
 
-function Picture({ stream, own, label }: { stream: MediaStream; own?: boolean; label: string }) {
+function Picture({
+  stream,
+  own,
+  label,
+  won,
+}: {
+  stream: MediaStream
+  own?: boolean
+  label: string
+  won?: boolean
+}) {
   const video = useRef<HTMLVideoElement>(null)
   const track = stream.getVideoTracks()[0]
   const [paused, setPaused] = useState(track.muted)
+  // Phones held upright send a tall picture.
+  const [tall, setTall] = useState(false)
   useEffect(() => {
     const element = video.current!
     element.srcObject = stream
@@ -53,9 +65,17 @@ function Picture({ stream, own, label }: { stream: MediaStream; own?: boolean; l
     }
   }, [track])
   return (
-    <div className={'picture' + (own ? ' own' : '')}>
-      <video ref={video} aria-label={label} autoPlay muted playsInline />
+    <div className={'picture' + (own ? ' own' : '') + (tall ? ' tall' : '') + (won ? ' won' : '')}>
+      <video
+        ref={video}
+        aria-label={label}
+        autoPlay
+        muted
+        playsInline
+        onResize={({ currentTarget: v }) => setTall(v.videoHeight > v.videoWidth)}
+      />
       {paused && <span>Camera paused</span>}
+      {!own && !paused && <b className="live">Live</b>}
     </div>
   )
 }
@@ -74,10 +94,12 @@ function VideoPanel({ match, seat, call }: Props & { call: Call }) {
     off: rival?.video
       ? name + ' wants to play on video. You will see each other. No sound.'
       : 'You see each other only after you both turn it on. No sound.',
-    waiting: 'Waiting for ' + name + ' to turn on video.',
+    waiting: rival
+      ? name + ' has video off. You will see each other when they turn it on.'
+      : 'Your video is on. Anyone who opens your link can join and see you.',
     connecting: 'Connecting video…',
     live: name + ' can see you.',
-    failed: 'Video could not connect. The duel still works. Turn it off and on to try again.',
+    failed: 'Video could not connect on this network. The duel still works.',
   }[call.status]
   return (
     <div className="videoPanel">
@@ -359,6 +381,9 @@ export function Arena({
   const memory = m.mode === 'memory'
   const recall = memory && m.phase === 'battle'
   const forgotten = useForgotten([m.turn, index, me.alt].join(), recall)
+  const live = call.status === 'live' && !!call.rival
+  // Both people meet before the first round. Then the rival gets the space.
+  const faceOff = live && !!call.own && m.phase === 'countdown' && m.round === 1
   const show = attack || (memory && !recall) ? 'all' : recall && !forgotten ? 'done' : 'next'
   useEffect(() => {
     if (index > 0) chime(index)
@@ -378,13 +403,17 @@ export function Arena({
         ))}
         <b className="round">Round {m.round}</b>
       </div>
-      <div className="stage">
+      <div className={'stage' + (faceOff ? ' faceOff' : live ? ' facing' : '')}>
         {seats.map((i) => (
           <div
             key={i}
             className={'fighter p' + i + (attack ? (m.winner === i ? ' casting' : ' hitstop') : '')}
           >
-            <Face match={m} seat={seat} i={i} call={call} />
+            {faceOff && i === seat ? (
+              <Picture stream={call.own!} own label="Your camera" />
+            ) : (
+              <Face match={m} seat={seat} i={i} call={call} />
+            )}
           </div>
         ))}
         {attack ? (
@@ -502,9 +531,13 @@ export function Results({
       </div>
       <h2>{win === seat ? 'Victory!' : 'Defeat!'}</h2>
       <div className="finish">
-        <img src={faces[win]} alt="" />
-        {call.status === 'live' && call.rival && (
-          <Picture stream={call.rival} label={other.name + ' on live video'} />
+        {call.status === 'live' && call.rival ? (
+          <>
+            {call.own && <Picture stream={call.own} own label="Your camera" won={win === seat} />}
+            <Picture stream={call.rival} label={other.name + ' on live video'} won={win !== seat} />
+          </>
+        ) : (
+          <img src={faces[win]} alt="" />
         )}
       </div>
       <h3 data-testid="winner">{p.name} wins!</h3>

@@ -136,6 +136,7 @@ function App() {
   const [reduced, setReduced] = useState(localStorage.getItem('motion') === 'true' || media.matches)
   const [shake, setShake] = useState(localStorage.getItem('shake') !== 'false')
   const [outline, setOutline] = useState(localStorage.getItem('outline') !== 'false')
+  const [share, setShare] = useState(localStorage.getItem('video') !== 'false')
   const [hidden, setHidden] = useState(document.hidden)
   const [camera, setCamera] = useState<'off' | 'loading' | 'downloading' | 'ready' | 'failed'>(
     sim ? 'ready' : 'off',
@@ -273,6 +274,11 @@ function App() {
       fail(cameraProblem(e as Error))
     }
   }
+  function shareVideo(value: boolean) {
+    localStorage.setItem('video', String(value))
+    setShare(value)
+    duel.current?.video.want(value)
+  }
   function changeLevel(next: Level) {
     setLevel(next)
     duel.current?.setLevel(next)
@@ -314,6 +320,7 @@ function App() {
     setConnection(initial)
     duel.current = new Duel(name.trim() || 'Player', code, setConnection, level)
     duel.current.video.setTrack(own?.getVideoTracks()[0] ?? null)
+    if (videoSupported && share && !level && !sim) duel.current.video.want(true)
     setMode('online')
   }
   function toggle() {
@@ -368,8 +375,9 @@ function App() {
     status: connection.video,
     own,
     rival: connection.rival,
-    toggle: () => duel.current?.video.want(!sharing),
+    toggle: () => shareVideo(!sharing),
   }
+  const faceToFace = videoSupported && !solo && !level
   const onlineBattle = inRoom && match && !['lobby', 'results', 'left'].includes(match.phase)
   const showCamera =
     mode !== 'home' &&
@@ -449,7 +457,8 @@ function App() {
       {mode === 'home' && (
         <Home
           start={(kind) => {
-            setSolo(kind === 'practice')
+            setSolo(kind !== 'friend' && kind !== 'bot')
+            if (kind === 'rasengan' || kind === 'trial') setDrill(kind)
             setLevel(kind === 'bot' ? 'medium' : undefined)
             setMode('setup')
             sound(!mute)
@@ -519,8 +528,8 @@ function App() {
           {setup && (
             <small className="privacy">
               <ShieldCheck />
-              {videoSupported && !solo && !level
-                ? 'Your video stays on your device unless you turn on live video in the lobby. No microphone needed.'
+              {faceToFace && share
+                ? 'Video goes only to the player in your room. No sound. Never recorded.'
                 : 'Video stays on your device. No microphone needed.'}
             </small>
           )}
@@ -542,6 +551,7 @@ function App() {
                     : 'Private duel'}
             </div>
             <h2>Camera check</h2>
+            {solo && <DrillTabs drill={drill} choose={setDrill} />}
             {!solo && !level && !resume && (
               <label>
                 Player name
@@ -571,6 +581,7 @@ function App() {
                   aria-pressed={s === lesson}
                   onClick={() => {
                     setLesson(s)
+                    if (!drill67 && drill !== 'combos') return
                     setDrill(s === '67' ? '67' : 'combos')
                   }}
                 >
@@ -581,6 +592,24 @@ function App() {
               ))}
             </div>
             <p className="tip">{tips[lesson]}</p>
+            {faceToFace && (
+              <label className="shareVideo">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={share}
+                  onChange={(e) => shareVideo(e.target.checked)}
+                />
+                <span>
+                  <b>Play face to face</b>
+                  {!share
+                    ? 'You will both see characters instead.'
+                    : room
+                      ? 'Your friend will see you when you join.'
+                      : 'Your friend will see you. So will anyone else who joins with your link.'}
+                </span>
+              </label>
+            )}
             <button
               className="cta"
               disabled={
@@ -588,9 +617,12 @@ function App() {
               }
             >
               {solo
-                ? drill67
-                  ? 'Practice Six Seven'
-                  : 'Start practice'
+                ? {
+                    combos: 'Start practice',
+                    67: 'Practice Six Seven',
+                    rasengan: 'Start Rasengan',
+                    trial: 'Open time trial',
+                  }[drill]
                 : level
                   ? 'Meet the bot'
                   : resume

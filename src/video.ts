@@ -201,7 +201,7 @@ export class LiveVideo {
         signal: AbortSignal.timeout(4000),
       })
       const { iceServers } = await response.json()
-      if (response.ok && iceServers.length) return iceServers as RTCIceServer[]
+      if (response.ok && iceServers.length) return [...direct, ...iceServers]
     } catch {
       // Local servers have no relay.
     }

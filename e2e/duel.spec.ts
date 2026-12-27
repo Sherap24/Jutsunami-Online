@@ -343,7 +343,10 @@ test('Six Seven drill completes from pose wrists after hand tracking is lost', a
   await button(page, /^practice$/i).click()
   await button(page, /enable camera/i).click()
   await expect(page.getByText(/calibrated!/i)).toBeVisible()
-  await button(page, /^six seven$/i).click()
+  await page
+    .locator('.lessons')
+    .getByRole('button', { name: /^six seven$/i })
+    .click()
   await button(page, /practice six seven/i).click()
   async function move(d: number) {
     await page.evaluate(
@@ -655,13 +658,13 @@ test.describe('camera recovery', () => {
     })
     // Stay hidden past both deadlines.
     await page.waitForTimeout(5200)
-    await expect(page.locator('video')).toHaveJSProperty('paused', true)
+    await expect(page.locator('.camera video')).toHaveJSProperty('paused', true)
     await expect(button(page, /cancel ready/i)).toBeEnabled()
     await page.evaluate(() => {
       Reflect.deleteProperty(document, 'hidden')
       document.dispatchEvent(new Event('visibilitychange'))
     })
-    await expect(page.locator('video')).toHaveJSProperty('paused', false, { timeout: 1500 })
+    await expect(page.locator('.camera video')).toHaveJSProperty('paused', false, { timeout: 1500 })
     await expect(button(page, /cancel ready/i)).toBeEnabled()
     expect(await tracks.evaluate((t) => t.map((x) => x.readyState))).toEqual(['live'])
     await button(page, /leave room/i).click()

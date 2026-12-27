@@ -6,8 +6,30 @@ declare global {
   var kept: Kept
 }
 
-async function track(page: Page) {
+async function track(page: Page, upright = false) {
   await fakeTracking(page)
+  if (upright)
+    await page.addInitScript(() => {
+      // Chromium's fake camera is always wide. A phone held upright is tall.
+      navigator.mediaDevices.getUserMedia = async () => {
+        const canvas = document.createElement('canvas')
+        canvas.width = 480
+        canvas.height = 640
+        const c = canvas.getContext('2d')!
+        let n = 0
+        const draw = () => {
+          c.fillStyle = '#446'
+          c.fillRect(0, 0, 480, 640)
+          c.fillStyle = '#fc9'
+          c.beginPath()
+          c.arc(240, 240, 110 + (n++ % 20), 0, 7)
+          c.fill()
+        }
+        draw()
+        setInterval(draw, 50)
+        return canvas.captureStream(20)
+      }
+    })
   await page.addInitScript(() => {
     window.kept = { sockets: [], calls: [] }
     const Socket = window.WebSocket
@@ -49,7 +71,8 @@ for (const [name, port] of [
     const rival = await (
       await browser.newContext({ viewport: { width: 390, height: 844 } })
     ).newPage()
-    for (const player of [page, rival]) await track(player)
+    await track(page)
+    await track(rival, true)
     const shot = async (label: string) => {
       for (const [who, player] of Object.entries({ desktop: page, phone: rival }))
         await player.screenshot({ path: test.info().outputPath(label + '-' + who + '.png') })
@@ -60,11 +83,14 @@ for (const [name, port] of [
     await button(page, /create room/i).click()
     await rival.goto(await page.getByLabel('Invite link').inputValue())
     await prepare(rival, 'Tiger')
+    const face = (player: Page) => player.getByRole('switch', { name: /face to face/i })
+    await expect(face(rival)).toBeChecked()
+    await shot('invite')
+    await face(rival).uncheck()
     await button(rival, /join room/i).click()
 
     // One yes is not enough, and connects nothing.
-    await button(page, /turn on live video/i).click()
-    await expect(page.getByText('Waiting for Tiger to turn on video.')).toBeVisible()
+    await expect(page.getByText(/Tiger has video off/)).toBeVisible()
     await expect(rival.getByText(/Fox wants to play on video/)).toBeVisible()
     await expect(picture(rival, 'Fox')).toHaveCount(0)
     for (const player of [page, rival])
@@ -75,6 +101,9 @@ for (const [name, port] of [
     await shot('lobby')
 
     for (const player of [page, rival]) await button(player, /ready up/i).click()
+    await expect(page.locator('.faceOff video')).toHaveCount(2)
+    await expect(rival.locator('.faceOff video')).toHaveCount(2)
+    await shot('faceoff')
     await expect(page.locator('[data-phase=battle]')).toBeVisible()
     await Promise.all([live(page, 'Tiger'), live(rival, 'Fox')])
     await shot('battle')
@@ -121,11 +150,41 @@ for (const [name, port] of [
     await Promise.all([live(page, 'Tiger'), live(rival, 'Fox')])
     await shot('results')
 
-    // A reload must never share the camera without asking again.
-    await rival.reload()
-    await button(rival, /enable camera/i).click()
+    // A reload waits for the player to resume, then keeps their last choice.
+    const resume = async () => {
+      await rival.reload()
+      await button(rival, /enable camera/i).click()
+      await expect(rival.getByText('Rejoin soon.', { exact: false })).toBeVisible()
+    }
+    await resume()
+    await expect(picture(page, 'Tiger')).toHaveCount(0)
+    await button(rival, /resume duel/i).click()
+    await Promise.all([live(page, 'Tiger'), live(rival, 'Fox')])
+    await button(rival, /stop sharing video/i).click()
+    await resume()
+    await expect(face(rival)).not.toBeChecked()
     await button(rival, /resume duel/i).click()
     await expect(button(rival, /turn on live video/i)).toBeVisible()
-    await expect(page.getByText('Waiting for Tiger to turn on video.')).toBeVisible()
+    await expect(page.getByText(/Tiger has video off/)).toBeVisible()
     await rival.context().close()
   })
+
+test('Rasengan and time trial open from the home screen on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 })
+  await fakeTracking(page)
+  for (const [drill, start, title] of [
+    [/^rasengan$/i, /start rasengan/i, 'Rasengan • Solo practice'],
+    [/^time trial$/i, /open time trial/i, /Time trial • \d+ signs/],
+  ] as const) {
+    await page.goto('http://127.0.0.1:4174')
+    await expect(button(page, drill)).toBeInViewport({ ratio: 1 })
+    await page.screenshot({ path: test.info().outputPath('home.png') })
+    await button(page, drill).click()
+    await expect(button(page, drill)).toHaveAttribute('aria-pressed', 'true')
+    await button(page, /enable camera/i).click()
+    await expect(page.getByText(/calibrated!/i)).toBeVisible()
+    await page.screenshot({ path: test.info().outputPath('setup.png'), fullPage: true })
+    await button(page, start).click()
+    await expect(page.getByText(title)).toBeVisible()
+  }
+})

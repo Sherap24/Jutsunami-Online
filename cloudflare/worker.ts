@@ -1,23 +1,17 @@
 import { DurableObject } from 'cloudflare:workers'
 import { isRoomCode, roomCode } from '../server/rooms'
-import { lightPing, lightPong, RoomHost, type Attachment } from './room'
+import { lightPing, lightPong, relayServers, RoomHost, type Attachment, type Relay } from './room'
 
-interface Env {
+interface Env extends Relay {
   ROOMS: DurableObjectNamespace<DuelRoom>
   CREATES: RateLimit
-  // Optional secrets. Without them, video works only where players can connect directly.
-  TURN_KEY_ID?: string
-  TURN_KEY_API_TOKEN?: string
 }
 
 const failure = (message: string, status: number) =>
   Response.json({ events: [{ type: 'error', message }] }, { status })
 
-const HOUR = 3_600_000
-
 export class DuelRoom extends DurableObject<Env> {
   private host: RoomHost
-  private relay?: { at: number; servers: Promise<unknown> }
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
     // The runtime answers these without waking the room.
@@ -30,16 +24,9 @@ export class DuelRoom extends DurableObject<Env> {
   status() {
     return this.host.status(Date.now())
   }
-  // Relay traffic is billed to the owner, so only seated players get credentials.
-  async iceServers(token: unknown) {
-    if (!this.host.seated(token)) return null
-    const now = Date.now()
-    if (!this.relay || now - this.relay.at > HOUR)
-      this.relay = { at: now, servers: relayServers(this.env) }
-    const servers = await this.relay.servers
-    // Try again for the next request instead of remembering a failure.
-    if (!servers) this.relay = undefined
-    return JSON.stringify(servers ?? [])
+  // Both players must have agreed to video before either gets the relay password.
+  iceServers(token: unknown) {
+    return this.host.agreed(token) ? JSON.stringify(relayServers(this.env)) : null
   }
   fetch(request: Request) {
     const url = new URL(request.url)
@@ -65,28 +52,6 @@ export class DuelRoom extends DurableObject<Env> {
   }
   alarm() {
     this.host.alarm(Date.now())
-  }
-}
-
-async function relayServers(env: Env) {
-  if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) return
-  try {
-    const response = await fetch(
-      `https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`,
-      {
-        method: 'POST',
-        headers: {
-          Authorization: 'Bearer ' + env.TURN_KEY_API_TOKEN,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ ttl: 4 * 3600 }),
-        signal: AbortSignal.timeout(3000),
-      },
-    )
-    if (!response.ok) throw new Error('status ' + response.status)
-    return (await response.json<{ iceServers: unknown }>()).iceServers
-  } catch (error) {
-    console.error('Video relay unavailable:', error)
   }
 }
 
@@ -144,7 +109,7 @@ async function ice(request: Request, env: Env) {
   const servers = isRoomCode(input?.room)
     ? await env.ROOMS.get(env.ROOMS.idFromName(input.room)).iceServers(input.token)
     : null
-  if (servers === null) return failure('Join the room first.', 403)
+  if (servers === null) return failure('Both players need video on first.', 403)
   return Response.json({ iceServers: JSON.parse(servers) })
 }
 

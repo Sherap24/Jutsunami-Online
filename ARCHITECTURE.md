@@ -26,7 +26,7 @@ The full sequence still reaches both browsers. Waiting for the server to reveal 
 
 ## Live video
 
-Friends can see each other in the lobby, duel and results. `src/video.ts` runs one silent WebRTC call while both players have it turned on. Either can stop at once, and a reload always asks again. The host makes each offer. Three attempts of 15 seconds each run before the game says video failed. The duel never waits for video.
+Friends can see each other in the lobby, duel and results. `src/video.ts` runs one silent WebRTC call while both players have it turned on. The camera check has a visible switch, on by default, and nothing is sent before a player creates, joins or resumes a room. Either can stop at once. The browser remembers a player's last choice. Round one opens with both faces, then the rival gets the larger picture. The host makes each offer. Three attempts of 15 seconds each run before the game says video failed. The duel never waits for video.
 
 - The room keeps only each player's yes or no. It passes connection details between the two players and never saves them.
 - Camera recovery replaces the track inside the same call.

@@ -32,6 +32,19 @@ export type Attachment = {
 }
 type Saved = { room: Room; alarm?: number }
 
+// Optional secrets. Without them, video works only where players can connect directly.
+export type Relay = { RELAY_URLS?: string; RELAY_USERNAME?: string; RELAY_PASSWORD?: string }
+
+/**
+ * Players' browsers receive this password, so a player can copy and misuse it.
+ * Only use a relay account that cannot be charged. See CLOUDFLARE.md.
+ */
+export function relayServers({ RELAY_URLS, RELAY_USERNAME, RELAY_PASSWORD }: Relay) {
+  if (!RELAY_URLS || !RELAY_USERNAME || !RELAY_PASSWORD) return []
+  const urls = RELAY_URLS.split(',').map((url) => url.trim())
+  return [{ urls, username: RELAY_USERNAME, credential: RELAY_PASSWORD }]
+}
+
 /**
  * One duel. The runtime may drop this object from memory between events while
  * players stay connected, so everything needed is in storage or on the sockets.
@@ -75,8 +88,8 @@ export class RoomHost {
     return !room ? 'missing' : room.sessions[1] ? 'full' : 'open'
   }
 
-  seated(token: unknown) {
-    return this.rooms?.seated(token) ?? false
+  agreed(token: unknown) {
+    return this.rooms?.agreed(token) ?? false
   }
 
   message(socket: Socket, data: unknown, now: number) {
