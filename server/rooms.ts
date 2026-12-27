@@ -217,9 +217,13 @@ export class Rooms {
     return this.rooms.values().next().value
   }
 
-  /** Whether this token belongs to a player in the room. */
-  seated(token: unknown) {
-    return !!this.only?.sessions.some((s) => s && s.token === token)
+  /** Whether this token belongs to a player, and both players have video on. */
+  agreed(token: unknown) {
+    const room = this.only
+    return (
+      !!room?.sessions.some((s) => s && s.token === token) &&
+      room.state.players.every((p) => p?.online && p.video)
+    )
   }
 
   /** When this room next changes without input. */

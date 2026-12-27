@@ -1,7 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import type { Match, ServerEvent, Sign } from '../shared'
-import { RoomHost, type Attachment, type Context, type Socket } from '../cloudflare/room'
+import {
+  relayServers,
+  RoomHost,
+  type Attachment,
+  type Context,
+  type Socket,
+} from '../cloudflare/room'
 
 const code = 'ABCDEFGHJK'
 
@@ -87,7 +93,7 @@ function cloud(forget = true) {
       wake().closed(wire, now)
     },
     status: () => wake().status(now),
-    seated: (token: unknown) => wake().seated(token),
+    agreed: (token: unknown) => wake().agreed(token),
     /** Pass time, firing alarms and each connected client's pings. */
     pass(ms: number, alive = wires) {
       for (const end = now + ms; now < end;) {
@@ -262,14 +268,25 @@ test('oversized, malformed and flooding sockets are closed', () => {
 
 test('a video call survives hibernation, stays out of storage and needs a seat for its relay', () => {
   const { room, host, guest } = lobby()
-  for (const wire of [host, guest]) room.send(wire, { type: 'video', value: true })
+  room.send(host, { type: 'video', value: true })
+  assert.equal(room.agreed(host.token), false)
+  room.send(guest, { type: 'video', value: true })
   const rows = room.billed.rows
   const data = { id: 'one', description: { type: 'offer', sdp: 'x'.repeat(8000) } }
   room.send(host, { type: 'signal', data })
   assert.deepEqual(guest.events.at(-1), { type: 'signal', data })
   assert.equal(room.billed.rows, rows)
   assert.ok(![...room.data.values()].join().includes('xxx'))
-  assert.equal(room.seated(host.token), true)
-  assert.equal(room.seated(guest.token), true)
-  for (const token of ['guess', undefined, null]) assert.equal(room.seated(token), false)
+  assert.equal(room.agreed(host.token), true)
+  assert.equal(room.agreed(guest.token), true)
+  for (const token of ['guess', undefined, null]) assert.equal(room.agreed(token), false)
+})
+
+test('the relay is off unless every setting is present', () => {
+  const env = { RELAY_URLS: 'turn:a:3478, turn:b:443?transport=tcp', RELAY_USERNAME: 'u' }
+  assert.deepEqual(relayServers({}), [])
+  assert.deepEqual(relayServers(env), [])
+  assert.deepEqual(relayServers({ ...env, RELAY_PASSWORD: 'p' }), [
+    { urls: ['turn:a:3478', 'turn:b:443?transport=tcp'], username: 'u', credential: 'p' },
+  ])
 })

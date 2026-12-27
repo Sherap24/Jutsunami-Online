@@ -31,14 +31,19 @@ On one development machine, 300 matches ran at the same time with every match fi
 
 ## Video relay
 
-Live video usually runs straight between players. Some networks block that, and those pairs need a relay. Without one, the game says video could not connect and the duel carries on. To add it, create a TURN key under Realtime in the Cloudflare dashboard, then run:
+Live video usually runs straight between players. Some networks, often mobile ones, block that, and those pairs need a TURN relay. Without one, the game says video could not connect and the duel carries on.
+
+**Only use a relay account that has no payment method.** The relay password reaches players' browsers, so someone can copy it and push their own traffic through the relay. With no card on file, the worst result is that the free allowance runs out and relayed video stops.
+
+Do not use Cloudflare's TURN service here. It needs billing, its [spending limits](https://developers.cloudflare.com/billing/manage/spend-management/) cover only Workers and Durable Objects, and [budget alerts](https://developers.cloudflare.com/billing/manage/budget-alerts/) do not stop usage (checked December 2026).
+
+To add a relay, run these and paste each value when asked. Separate several addresses with commas.
 
 ```sh
-npx wrangler secret put TURN_KEY_ID -c cloudflare/wrangler.jsonc
-npx wrangler secret put TURN_KEY_API_TOKEN -c cloudflare/wrangler.jsonc
+npx wrangler secret put RELAY_URLS -c cloudflare/wrangler.jsonc
+npx wrangler secret put RELAY_USERNAME -c cloudflare/wrangler.jsonc
+npx wrangler secret put RELAY_PASSWORD -c cloudflare/wrangler.jsonc
 ```
-
-Cloudflare includes 1,000 GB of [relay traffic](https://developers.cloudflare.com/realtime/turn/faq/) and then charges $0.05 per GB. This is separate from the Workers Free limits, so set a billing alert. Only seated players get relay credentials, which expire after four hours.
 
 ## How it works
 

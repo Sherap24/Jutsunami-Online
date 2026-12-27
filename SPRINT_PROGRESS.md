@@ -73,4 +73,5 @@ Imported the ten game commits into Sherap24/Jutsunami-Online. The game tree at 8
 ## Face to face by default
 
 - Live video starts by itself for friends, with a switch at the camera check. Added a face-off before round one, a larger rival on phones and both faces on the results screen. Rasengan and the time trial now open from the home screen and the camera check.
-- On December 27, 2026 the live Cloudflare site returned no relay servers, so players on networks that block direct video could not see each other. It needs the TURN key in CLOUDFLARE.md. Real phones remain untested.
+- On December 27, 2026 the live Cloudflare site returned no relay servers, so players on networks that block direct video could not see each other. Real phones remain untested.
+- Replaced the Cloudflare TURN integration, which has no spending cap, with settings for any relay that has no card on file. The relay is untested.

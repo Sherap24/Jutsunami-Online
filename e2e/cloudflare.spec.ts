@@ -27,7 +27,8 @@ test('two players finish a match, survive a reload and rematch on Cloudflare', a
   await expect(late.getByText('Room unavailable')).toBeVisible()
   await late.close()
 
-  // Video relay credentials cost the owner money, so they need a seat in the room.
+  // The relay password goes only to seated players who both have video on.
+  for (const player of [page, rival]) await expect(player.getByText(/can see you\.$/)).toBeVisible()
   const relay = (player: Page, token?: string) =>
     player.evaluate(async (guess) => {
       const room = new URLSearchParams(location.search).get('room')
