@@ -1,3 +1,4 @@
+import { Backup } from './backup'
 import type { ClientEvent, Match, Seat, Signal } from '../shared'
 
 // The Sites edition has no direct line between players to set up a call.
@@ -10,11 +11,17 @@ export type VideoStatus = 'off' | 'waiting' | 'connecting' | 'live' | 'failed'
 const direct: RTCIceServer[] = [{ urls: 'stun:stun.cloudflare.com:3478' }]
 const PATIENCE = 15_000
 const ATTEMPTS = 3
+// Only the Cloudflare edition has a backup route. It starts if a direct call takes this long.
+const BACKUP = 4000
+const backupSupported = import.meta.env.MODE === 'cloudflare'
+/** The rival's picture: a direct call, or a canvas fed by the backup route. */
+export type Rival = MediaStream | HTMLCanvasElement
 
 /**
  * One silent video call with the rival, running only while both players agree.
  * The host always makes the offer. Every attempt has its own ID, so late
- * messages from an earlier attempt are ignored.
+ * messages from an earlier attempt are ignored. If either player cannot see the
+ * other, both also send pictures over the backup route until the call works.
  */
 export class LiveVideo {
   private wanted = false
@@ -27,11 +34,22 @@ export class LiveVideo {
   private attempts = 0
   private timer?: number
   private queue = Promise.resolve()
+  private camera?: HTMLVideoElement
+  private direct?: MediaStream // set once pictures arrive
+  private blocked = false // an attempt failed, so do not wait for the next one
+  private needsBackup = false
+  private rivalNeedsBackup = false
+  private backup?: Backup
+  private backupPicture?: HTMLCanvasElement
+  private refused = false
+  private gaveUp = false
+  private backupTimer?: number
+  private routes = new Set<string>()
   private servers?: Promise<RTCIceServer[]>
 
   constructor(
     private send: (event: ClientEvent) => void,
-    private update: (status: VideoStatus, rival?: MediaStream) => void,
+    private update: (status: VideoStatus, rival?: Rival) => void,
     private credentials: () => { room: string; token: string } | undefined,
   ) {}
 
@@ -47,9 +65,22 @@ export class LiveVideo {
     if (this.wanted) this.send({ type: 'video', value: true })
   }
   /** Camera recovery replaces the track. The call continues with the new one. */
-  setTrack(track: MediaStreamTrack | null) {
+  setTrack(track: MediaStreamTrack | null, camera?: HTMLVideoElement) {
     this.track = track
+    this.camera = camera
     void this.sender?.replaceTrack(track).catch(() => {})
+  }
+  /** Withdraw and give consent again, which restarts both players. */
+  retry() {
+    this.refused = false
+    this.want(false)
+    this.want(true)
+  }
+  /** For bug reports. Holds no addresses. */
+  get report() {
+    const route = this.direct ? 'direct' : this.backupPicture ? 'backup' : 'none'
+    const found = [...this.routes].sort().join('+') || 'none'
+    return [route, 'found ' + found, this.pc?.iceConnectionState ?? 'no call'].join(' • ')
   }
   sync(match: Match, seat: Seat) {
     this.seat = seat
@@ -58,15 +89,21 @@ export class LiveVideo {
     if (agreed === this.running) return
     this.hangUp()
     this.running = agreed
+    this.refused = false
     if (agreed) this.start()
-    else this.update(this.wanted ? 'waiting' : 'off')
+    else this.show()
   }
-  signal({ id, description, candidates }: Signal) {
+  signal({ id, description, candidates, backup }: Signal) {
     if (!this.running) return
+    if (typeof backup === 'boolean') {
+      this.rivalNeedsBackup = backup
+      return this.route()
+    }
     if (this.seat === 1 && description?.type === 'offer') {
       this.drop()
       this.id = id
-      this.update('connecting')
+      this.gaveUp = false
+      this.show()
       this.watch()
       this.run(id, () => this.answer(id, description))
     } else if (id === this.id && description?.type === 'answer' && this.seat === 0) {
@@ -74,7 +111,9 @@ export class LiveVideo {
     }
     if (candidates)
       this.run(id, async () => {
-        for (const candidate of candidates) await this.pc?.addIceCandidate(candidate)
+        // One route a browser cannot use must not lose the others.
+        for (const candidate of candidates)
+          await this.pc?.addIceCandidate(candidate).catch(() => {})
       })
   }
   close() {
@@ -86,18 +125,66 @@ export class LiveVideo {
   private hangUp() {
     this.running = false
     this.attempts = 0
+    this.gaveUp = false
+    this.needsBackup = this.rivalNeedsBackup = false
     this.drop()
+    clearTimeout(this.backupTimer)
+    this.route()
+  }
+  /** Open or close the backup route, whichever the two players need now. */
+  private route() {
+    const seat = this.credentials()
+    const open =
+      backupSupported &&
+      this.running &&
+      !this.refused &&
+      (this.needsBackup || this.rivalNeedsBackup)
+    if (open && !this.backup && seat)
+      this.backup = new Backup(
+        seat,
+        () => (this.track?.readyState === 'live' ? this.camera : undefined),
+        (picture) => {
+          this.backupPicture = picture
+          this.show()
+        },
+        () => {
+          this.refused = true
+          this.route()
+          this.show()
+        },
+      )
+    else if (!open && this.backup) {
+      this.backup.close()
+      this.backup = undefined
+      this.backupPicture = undefined
+    }
+  }
+  private need(value: boolean) {
+    clearTimeout(this.backupTimer)
+    if (this.needsBackup === value) return
+    this.needsBackup = value
+    this.send({ type: 'signal', data: { id: '', backup: value } })
+    this.route()
+  }
+  private show() {
+    if (!this.running) return this.update(this.wanted ? 'waiting' : 'off')
+    const rival = this.direct ?? this.backupPicture
+    if (rival) this.update('live', rival)
+    else this.update(this.gaveUp && !this.backup ? 'failed' : 'connecting')
   }
   private drop() {
     clearTimeout(this.timer)
     this.id = ''
+    this.direct = undefined
+    // A closed call can leave its last step unfinished forever.
+    this.queue = Promise.resolve()
     this.sender = undefined
     this.pc?.close()
     this.pc = undefined
   }
   private start() {
     this.drop()
-    this.update('connecting')
+    this.show()
     this.watch()
     if (this.seat === 1) return
     const id = (this.id = crypto.randomUUID())
@@ -105,13 +192,17 @@ export class LiveVideo {
   }
   private watch() {
     clearTimeout(this.timer)
-    this.timer = window.setTimeout(() => this.retry(), PATIENCE)
+    this.timer = window.setTimeout(() => this.again(), PATIENCE)
+    clearTimeout(this.backupTimer)
+    this.backupTimer = window.setTimeout(() => this.need(true), this.blocked ? 0 : BACKUP)
   }
-  private retry() {
+  private again() {
     if (!this.running) return
+    this.blocked = true
     if (++this.attempts < ATTEMPTS) return this.start()
     this.drop()
-    this.update('failed')
+    this.gaveUp = true
+    this.show()
   }
   /** Steps run in order, and only while their attempt is the current one. */
   private run(id: string, step: () => Promise<unknown> | undefined) {
@@ -157,6 +248,7 @@ export class LiveVideo {
     let found: RTCIceCandidateInit[] = []
     pc.onicecandidate = ({ candidate }) => {
       if (!candidate) return
+      if (candidate.type) this.routes.add(candidate.type)
       if (!found.length)
         window.setTimeout(() => {
           if (id === this.id) this.send({ type: 'signal', data: { id, candidates: found } })
@@ -174,14 +266,34 @@ export class LiveVideo {
         clearTimeout(this.timer)
         this.attempts = 0
         void this.limit()
-        this.update('live', rival)
+        void this.confirm(pc, () => rival)
       } else if (pc.connectionState === 'disconnected') {
-        // Often recovers by itself. The timer covers when it does not.
-        this.update('connecting', rival)
+        // Often recovers by itself. The timers cover when it does not.
+        this.direct = undefined
+        this.show()
         this.watch()
-      } else if (pc.connectionState === 'failed') this.retry()
+      } else if (pc.connectionState === 'failed') this.again()
     }
     return pc
+  }
+  /** A call can connect without pictures. Count it as working once one arrives. */
+  private async confirm(pc: RTCPeerConnection, rival: () => MediaStream | undefined) {
+    while (pc === this.pc && pc.connectionState === 'connected') {
+      const stats = await pc.getStats().catch(() => undefined)
+      let pictures = 0
+      stats?.forEach((entry) => {
+        if (entry.type === 'inbound-rtp')
+          pictures += entry.framesDecoded || entry.framesReceived || 0
+      })
+      const stream = rival()
+      if (pictures && stream && pc === this.pc) {
+        this.direct = stream
+        this.blocked = false
+        this.need(false)
+        return this.show()
+      }
+      await new Promise((done) => setTimeout(done, 300))
+    }
   }
   // Hand tracking needs the phone more than the picture does.
   private async limit() {

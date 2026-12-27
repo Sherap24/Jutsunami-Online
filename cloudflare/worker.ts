@@ -1,9 +1,12 @@
 import { DurableObject } from 'cloudflare:workers'
 import { isRoomCode, roomCode } from '../server/rooms'
+import { FaceHost, grantLease, type Socket as FaceSocket } from './face'
 import { lightPing, lightPong, relayServers, RoomHost, type Attachment, type Relay } from './room'
 
 interface Env extends Relay {
   ROOMS: DurableObjectNamespace<DuelRoom>
+  FACES: DurableObjectNamespace<FaceRelay>
+  LEASES: DurableObjectNamespace<VideoLeases>
   CREATES: RateLimit
 }
 
@@ -27,6 +30,9 @@ export class DuelRoom extends DurableObject<Env> {
   // Both players must have agreed to video before either gets the relay password.
   iceServers(token: unknown) {
     return this.host.agreed(token) ? JSON.stringify(relayServers(this.env)) : null
+  }
+  videoSeat(token: string) {
+    return this.host.videoSeat(token)
   }
   fetch(request: Request) {
     const url = new URL(request.url)
@@ -53,6 +59,47 @@ export class DuelRoom extends DurableObject<Env> {
   alarm() {
     this.host.alarm(Date.now())
   }
+}
+
+/** The backup video route for one duel, apart from the room so pictures never delay signs. */
+export class FaceRelay extends DurableObject<Env> {
+  private host?: FaceHost
+  fetch(request: Request) {
+    if (this.ctx.getWebSockets().length >= 6) return new Response('Busy', { status: 429 })
+    const { 0: client, 1: server } = new WebSocketPair()
+    // The room name travels with the socket, because this object may be unloaded.
+    this.ctx.acceptWebSocket(server, [new URL(request.url).searchParams.get('room')!])
+    return new Response(null, { status: 101, webSocket: client })
+  }
+  async webSocketMessage(socket: WebSocket, data: string | ArrayBuffer) {
+    const [room] = this.ctx.getTags(socket)
+    this.host ??= new FaceHost(
+      () => this.ctx.getWebSockets() as unknown as FaceSocket[],
+      async (token) => this.env.ROOMS.get(this.env.ROOMS.idFromName(room)).videoSeat(String(token)),
+      async () => this.env.LEASES.get(this.env.LEASES.idFromName('all')).grant(),
+    )
+    await this.host.message(socket as unknown as FaceSocket, data, Date.now())
+  }
+  webSocketClose(socket: WebSocket) {
+    this.host?.closed(socket as unknown as FaceSocket)
+    socket.close()
+  }
+}
+export class VideoLeases extends DurableObject<Env> {
+  grant() {
+    return grantLease(this.ctx.storage.kv, Date.now())
+  }
+}
+
+async function face(request: Request, env: Env, url: URL) {
+  if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket')
+    return new Response('Expected a WebSocket', { status: 426 })
+  const room = url.searchParams.get('room')
+  if (request.headers.get('origin') !== url.origin || !isRoomCode(room))
+    return new Response('Open this game directly.', { status: 403 })
+  const key = 'face:' + (request.headers.get('cf-connecting-ip') ?? 'shared')
+  if (!(await env.CREATES.limit({ key })).success) return new Response('Busy', { status: 429 })
+  return env.FACES.get(env.FACES.idFromName(room)).fetch(request)
 }
 
 // A browser cannot read a refused upgrade, so tell the player over a short-lived socket.
@@ -117,6 +164,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url)
     if (url.pathname === '/ws') return connect(request, env, url)
+    if (url.pathname === '/face') return face(request, env, url)
     const answer = { '/api/duel': check, '/api/ice': ice }[url.pathname]
     if (answer && request.method === 'POST') {
       const response = await answer(request, env)

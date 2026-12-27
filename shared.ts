@@ -37,6 +37,7 @@ export type Match = {
 // Connection details for live video. The server passes them on and never stores them.
 export type Signal = {
   id: string // one connection attempt
+  backup?: boolean // this player cannot see the other directly
   description?: { type: 'offer' | 'answer'; sdp: string }
   candidates?: { candidate?: string; sdpMid?: string | null; sdpMLineIndex?: number | null }[]
 }

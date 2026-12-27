@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import { invite } from './client'
 import { levels, type Level } from './bot'
-import { videoSupported, type VideoStatus } from './video'
+import { videoSupported, type Rival, type VideoStatus } from './video'
 import { alternative, cutaways, modes } from '../shared'
 import { Sequence, tips, labels } from './signs'
 
@@ -26,21 +26,34 @@ type Props = { match: Match; seat: Seat }
 export type Call = {
   status: VideoStatus
   own?: MediaStream
-  rival?: MediaStream
+  rival?: Rival
   toggle: () => void
+  retry: () => void
 }
 
-function Picture({
-  stream,
-  own,
-  label,
-  won,
-}: {
-  stream: MediaStream
-  own?: boolean
-  label: string
-  won?: boolean
-}) {
+type PictureProps = { own?: boolean; label: string; won?: boolean }
+function Picture({ stream, ...props }: PictureProps & { stream: Rival }) {
+  return stream instanceof MediaStream ? (
+    <VideoPicture stream={stream} {...props} />
+  ) : (
+    <CanvasPicture canvas={stream} {...props} />
+  )
+}
+/** Pictures from the backup route. The canvas moves between screens with its last picture. */
+function CanvasPicture({ canvas, label, won }: PictureProps & { canvas: HTMLCanvasElement }) {
+  const frame = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    frame.current!.append(canvas)
+  }, [canvas])
+  const tall = canvas.height > canvas.width
+  return (
+    <div className={'picture' + (tall ? ' tall' : '') + (won ? ' won' : '')}>
+      <div className="canvas" role="img" aria-label={label} ref={frame} />
+      <b className="live">Live</b>
+    </div>
+  )
+}
+function VideoPicture({ stream, own, label, won }: PictureProps & { stream: MediaStream }) {
   const video = useRef<HTMLVideoElement>(null)
   const track = stream.getVideoTracks()[0]
   const [paused, setPaused] = useState(track.muted)
@@ -55,13 +68,19 @@ function Picture({
     }
   }, [stream])
   useEffect(() => {
-    const update = () => setPaused(track.muted)
+    const update = () => {
+      setPaused(track.muted)
+      // Phones can pause the picture while the page is in the background.
+      if (!track.muted && !document.hidden) void video.current?.play().catch(() => {})
+    }
     update()
+    document.addEventListener('visibilitychange', update)
     track.addEventListener('mute', update)
     track.addEventListener('unmute', update)
     return () => {
       track.removeEventListener('mute', update)
       track.removeEventListener('unmute', update)
+      document.removeEventListener('visibilitychange', update)
     }
   }, [track])
   return (
@@ -99,14 +118,20 @@ function VideoPanel({ match, seat, call }: Props & { call: Call }) {
       : 'Your video is on. Anyone who opens your link can join and see you.',
     connecting: 'Connecting video…',
     live: name + ' can see you.',
-    failed: 'Video could not connect on this network. The duel still works.',
+    failed: 'Video could not connect. The duel still works.',
   }[call.status]
   return (
     <div className="videoPanel">
-      <button aria-pressed={on} onClick={call.toggle}>
-        {on ? <VideoOff /> : <Video />}
-        {on ? 'Turn off video' : 'Turn on live video'}
-      </button>
+      {call.status === 'failed' ? (
+        <button onClick={call.retry}>
+          <RotateCcw /> Try video again
+        </button>
+      ) : (
+        <button aria-pressed={on} onClick={call.toggle}>
+          {on ? <VideoOff /> : <Video />}
+          {on ? 'Turn off video' : 'Turn on live video'}
+        </button>
+      )}
       <small role="status">{about}</small>
     </div>
   )
