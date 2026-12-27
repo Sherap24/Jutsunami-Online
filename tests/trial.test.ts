@@ -12,7 +12,7 @@ import {
   storageKey,
   verdict,
   type Bests,
-} from '../src/trial'
+} from '../src/trialRules'
 
 const alternative: Sign[] = ['peace', 'fist', 'peace']
 function race(signs: Sign[], step = 500) {
