@@ -66,7 +66,7 @@ export function Home({
   help,
   demo,
 }: {
-  start: (kind: 'friend' | 'bot' | 'practice') => void
+  start: (kind: 'friend' | 'bot' | 'practice' | 'rasengan' | 'trial') => void
   help: () => void
   demo: () => void
 }) {
@@ -100,6 +100,11 @@ export function Home({
               Practice
             </button>
           </div>
+          <div className="quick">
+            <b>New</b>
+            <button onClick={() => start('rasengan')}>Rasengan</button>
+            <button onClick={() => start('trial')}>Time trial</button>
+          </div>
           <button className="link" onClick={help}>
             <CircleHelp />
             How to play
@@ -111,7 +116,7 @@ export function Home({
         <span>
           <ShieldCheck />
           {videoSupported
-            ? 'Your camera stays private unless you share it'
+            ? 'Only friends you invite can see you'
             : 'Your camera stays on your device'}
         </span>
         <button className="demoBtn" aria-label="Watch demo" onClick={demo}>

@@ -69,3 +69,8 @@ Imported the ten game commits into Sherap24/Jutsunami-Online. The game tree at 8
 
 - Reviews of rival webcam games mostly report cameras that fail without a reason, dim rooms, lag, and tracking that works only sometimes. Added a hand outline, tips for dark or backlit rooms and slow tracking, and a message for a camera another app is using. Added a bot with three levels, because several rivals offer one and a new player may have nobody to invite.
 - 108 Node tests, 42 Chromium scenarios, type checking and all three builds passed. Recognition rules are unchanged. Light limits, the slowness limit and bot speed are guesses until people play with physical cameras.
+
+## Face to face by default
+
+- Live video starts by itself for friends, with a switch at the camera check. Added a face-off before round one, a larger rival on phones and both faces on the results screen. Rasengan and the time trial now open from the home screen and the camera check.
+- On December 27, 2026 the live Cloudflare site returned no relay servers, so players on networks that block direct video could not see each other. It needs the TURN key in CLOUDFLARE.md. Real phones remain untested.

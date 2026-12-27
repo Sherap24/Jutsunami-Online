@@ -740,6 +740,27 @@ li::marker {
   gap: 9px;
   white-space: nowrap;
 }
+.quick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.quick b {
+  padding: 2px 7px;
+  background: var(--gold);
+  color: var(--ink);
+  font: 700 14px var(--narrow);
+  text-transform: uppercase;
+}
+.quick button {
+  min-height: 44px;
+  padding: 0 8px;
+  font: 700 17px var(--narrow);
+  text-transform: uppercase;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
 .free {
   text-align: center;
   font: 700 15px var(--narrow);
