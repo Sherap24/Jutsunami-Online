@@ -266,7 +266,7 @@ function App() {
         setCamera,
         (track) => {
           setOwn(track ? new MediaStream([track]) : undefined)
-          duel.current?.video.setTrack(track)
+          duel.current?.video.setTrack(track, video.current!)
         },
       )
     } catch (e) {
@@ -319,7 +319,7 @@ function App() {
     duel.current?.stop()
     setConnection(initial)
     duel.current = new Duel(name.trim() || 'Player', code, setConnection, level)
-    duel.current.video.setTrack(own?.getVideoTracks()[0] ?? null)
+    duel.current.video.setTrack(own?.getVideoTracks()[0] ?? null, video.current!)
     if (videoSupported && share && !level && !sim) duel.current.video.want(true)
     setMode('online')
   }
@@ -376,6 +376,7 @@ function App() {
     own,
     rival: connection.rival,
     toggle: () => shareVideo(!sharing),
+    retry: () => duel.current?.video.retry(),
   }
   const faceToFace = videoSupported && !solo && !level
   const onlineBattle = inRoom && match && !['lobby', 'results', 'left'].includes(match.phase)
@@ -529,7 +530,7 @@ function App() {
             <small className="privacy">
               <ShieldCheck />
               {faceToFace && share
-                ? 'Video goes only to the player in your room. No sound. Never recorded.'
+                ? 'Only the player in your room sees your video. No sound. Never recorded.'
                 : 'Video stays on your device. No microphone needed.'}
             </small>
           )}
@@ -770,7 +771,10 @@ function App() {
             {modal === 'help' ? 'Got it' : 'Done'}
           </button>
           {modal === 'settings' && (
-            <small className="buildId">Build {import.meta.env.BUILD_ID}</small>
+            <small className="buildId">
+              Build {import.meta.env.BUILD_ID}
+              {sharing && <> • Video {duel.current?.video.report}</>}
+            </small>
           )}
         </section>
       </dialog>

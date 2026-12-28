@@ -219,11 +219,12 @@ export class Rooms {
 
   /** Whether this token belongs to a player, and both players have video on. */
   agreed(token: unknown) {
+    return this.videoSeat(token) !== null
+  }
+  videoSeat(token: unknown) {
     const room = this.only
-    return (
-      !!room?.sessions.some((s) => s && s.token === token) &&
-      room.state.players.every((p) => p?.online && p.video)
-    )
+    const seat = room?.sessions.findIndex((s) => s && s.token === token) ?? -1
+    return seat >= 0 && room!.state.players.every((p) => p?.online && p.video) ? seat : null
   }
 
   /** When this room next changes without input. */

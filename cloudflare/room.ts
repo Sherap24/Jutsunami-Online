@@ -88,6 +88,9 @@ export class RoomHost {
     return !room ? 'missing' : room.sessions[1] ? 'full' : 'open'
   }
 
+  videoSeat(token: unknown) {
+    return this.rooms?.videoSeat(token) ?? null
+  }
   agreed(token: unknown) {
     return this.rooms?.agreed(token) ?? false
   }

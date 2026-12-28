@@ -75,3 +75,9 @@ Imported the ten game commits into Sherap24/Jutsunami-Online. The game tree at 8
 - Live video starts by itself for friends, with a switch at the camera check. Added a face-off before round one, a larger rival on phones and both faces on the results screen. Rasengan and the time trial now open from the home screen and the camera check.
 - On December 27, 2026 the live Cloudflare site returned no relay servers, so players on networks that block direct video could not see each other. Real phones remain untested.
 - Replaced the Cloudflare TURN integration, which has no spending cap, with settings for any relay that has no card on file. The relay is untested.
+
+## Backup route for blocked video
+
+- On December 27, 2026 the owner reported that video did not work between real devices. The leading cause is a blocked direct call with no relay, which is not proven. Added a capped backup route through the Worker, a Try video again button and a route report in Settings.
+- Also fixed two faults: a cancelled call could leave every later attempt stuck, and one unusable network route discarded the others sent with it.
+- A Chromium test blocks every direct route and checks that both players still see moving pictures, then that a direct call takes over. Safari, real phones and phone load are untested.

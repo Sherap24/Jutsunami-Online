@@ -169,6 +169,80 @@ for (const [name, port] of [
     await rival.context().close()
   })
 
+test('a blocked network uses the backup route, then a direct call takes over', async ({
+  page,
+  browser,
+}) => {
+  const rival = await (
+    await browser.newContext({ viewport: { width: 390, height: 844 } })
+  ).newPage()
+  await track(page)
+  await track(rival, true)
+  // Relay-only calls with no relay have no route at all, like two networks that block each other.
+  for (const player of [page, rival])
+    await player.addInitScript(() => {
+      const Call = window.RTCPeerConnection
+      Object.assign(window, { blocked: true })
+      window.RTCPeerConnection = class extends Call {
+        constructor(config?: RTCConfiguration) {
+          const { blocked } = window as unknown as { blocked: boolean }
+          super(blocked ? { ...config, iceTransportPolicy: 'relay' } : config)
+        }
+      }
+    })
+  await page.goto('http://127.0.0.1:4176')
+  await button(page, /play a friend/i).click()
+  await prepare(page, 'Fox')
+  await button(page, /create room/i).click()
+  await rival.goto(await page.getByLabel('Invite link').inputValue())
+  await prepare(rival, 'Tiger')
+  await button(rival, /join room/i).click()
+
+  // Read the drawn pixels, so a canvas that never changes does not count.
+  const drawn = (player: Page, name: string) =>
+    picture(player, name)
+      .locator('canvas')
+      .evaluate((c: HTMLCanvasElement) => c.toDataURL('image/jpeg'))
+  const moving = async (player: Page, name: string) => {
+    await expect(picture(player, name)).toBeVisible({ timeout: 12_000 })
+    const before = await drawn(player, name)
+    await expect.poll(() => drawn(player, name)).not.toBe(before)
+  }
+  await Promise.all([moving(page, 'Tiger'), moving(rival, 'Fox')])
+  for (const [who, player] of Object.entries({ desktop: page, phone: rival }))
+    await player.screenshot({ path: test.info().outputPath('lobby-' + who + '.png') })
+  for (const player of [page, rival]) await button(player, /ready up/i).click()
+  await expect(page.locator('[data-phase=battle]')).toBeVisible()
+  await Promise.all([moving(page, 'Tiger'), moving(rival, 'Fox')])
+  for (const [who, player] of Object.entries({ desktop: page, phone: rival }))
+    await player.screenshot({ path: test.info().outputPath('battle-' + who + '.png') })
+  await button(page, /settings/i).click()
+  await expect(page.getByText(/Video backup/)).toBeVisible()
+  await button(page, /^done$/i).click()
+
+  // The next attempt can connect directly, so both leave the backup route.
+  for (const player of [page, rival])
+    await player.evaluate(() => Object.assign(window, { blocked: false }))
+  await Promise.all([
+    expect(page.locator('video[aria-label="Tiger on live video"]')).toBeVisible({
+      timeout: 25_000,
+    }),
+    expect(rival.locator('video[aria-label="Fox on live video"]')).toBeVisible({ timeout: 25_000 }),
+  ])
+  await Promise.all([live(page, 'Tiger'), live(rival, 'Fox')])
+  const faces = (player: Page) =>
+    player.evaluate(
+      () => window.kept.sockets.filter((s) => s.url.includes('/face') && s.readyState <= 1).length,
+    )
+  for (const player of [page, rival]) await expect.poll(() => faces(player)).toBe(0)
+  await winRound(page)
+
+  // Turning video off stops the backup route at once too.
+  await button(rival, /stop sharing video/i).click()
+  await expect(picture(page, 'Tiger')).toHaveCount(0)
+  await rival.context().close()
+})
+
 test('Rasengan and time trial open from the home screen on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 664 })
   await fakeTracking(page)

@@ -1,7 +1,7 @@
 import { advanceSign, signIndex } from '../shared'
 import { HttpTransport } from './http'
 import { BotTransport, type Level } from './bot'
-import { LiveVideo, type VideoStatus } from './video'
+import { LiveVideo, type Rival, type VideoStatus } from './video'
 import type { ClientEvent, ServerEvent, Seat, Match, Sign } from '../shared'
 
 export const invite = (room: string) => location.origin + '/?room=' + room
@@ -14,7 +14,7 @@ export type Connection = {
   rtt: number
   error?: string
   video: VideoStatus
-  rival?: MediaStream
+  rival?: Rival
 }
 export const initial: Connection = {
   video: 'off',

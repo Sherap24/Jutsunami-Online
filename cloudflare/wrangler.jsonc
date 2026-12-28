@@ -7,11 +7,20 @@
   "assets": {
     "directory": "../dist/cloudflare",
     // Page and hand-tracking files skip the Worker, which keeps them free and unlimited.
-    "run_worker_first": ["/ws", "/api/*"],
+    "run_worker_first": ["/ws", "/face", "/api/*"],
   },
-  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "DuelRoom" }] },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOMS", "class_name": "DuelRoom" },
+      { "name": "FACES", "class_name": "FaceRelay" },
+      { "name": "LEASES", "class_name": "VideoLeases" },
+    ],
+  },
   // SQLite storage is the kind included in the free plan.
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DuelRoom"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["DuelRoom"] },
+    { "tag": "v2", "new_sqlite_classes": ["FaceRelay", "VideoLeases"] },
+  ],
   "ratelimits": [
     { "name": "CREATES", "namespace_id": "1001", "simple": { "limit": 12, "period": 60 } },
   ],
