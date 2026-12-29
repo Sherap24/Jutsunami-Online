@@ -1,15 +1,17 @@
 # Jutsunami friend playtest
 
-[Open Jutsunami](https://jutsunami-online.effervescentfacet8.chatgpt.site/) in a full browser on each device. Anyone with the site link can play without signing in. No changes to your existing domain are needed.
+[Open Jutsunami](https://jutsunami.playa.workers.dev/) in a full browser on each device. Anyone with the site link can play without signing in. No changes to your existing domain are needed.
 
 1. The host chooses **Play a friend**, enters a nickname, enables the camera and holds one open palm toward it until calibrated. Choose **Create room** and send the invite privately using **Share** where supported or **Copy link**. Keep the tab open.
 2. The guest opens that room link. We check availability before camera setup. Enter a nickname, calibrate, then choose **Join room**. Both players choose **Ready up**.
 3. Follow the signs left to right. For Six Seven, hold both palms upward, start with one a little higher, swap their heights and swap back. Small motions work best with both hands apart and in frame. The one-hand alternative is peace, fist, peace.
 4. Try a rematch. If you briefly lose the connection, reload in the same tab to recover your seat. After expiry, create a new room.
 
-Use a nickname you are comfortable sharing. Whoever opens a fresh invite first can take the other seat. Keep the link out of public posts. The browser handles camera images and landmarks locally. Only game data goes to the server. Room snapshots include names, seat tokens, progress and timestamps. Explicit leave deletes the room. Expired rows become inaccessible and are reclaimed in batches during new admissions. The host may maintain separate infrastructure logs.
+Use a nickname you are comfortable sharing. Whoever opens a fresh invite first can take the other seat. Keep the link out of public posts. Hand tracking runs in the browser. Without live video, only game data goes to the server. With it, friends see each other directly, or through the server when a network blocks that. Room snapshots include names, seat tokens, progress and timestamps. Explicit leave deletes the room. Expired rows become inaccessible and are reclaimed in batches during new admissions. The host may maintain separate infrastructure logs.
 
 ## What protects a match
+
+The rest of this page describes the older [Sites edition](https://jutsunami-online.effervescentfacet8.chatgpt.site/). See [CLOUDFLARE.md](../CLOUDFLARE.md) for the current one.
 
 The Sites build uses one HTTPS origin, a Worker and D1. Each 10-character room has a revision. A conflicting write retries against the newly committed version up to five attempts. The first valid finish committed wins. Simultaneous replies cannot both deduct HP. Different network delays still affect play. A modified client can forge a sign, so use this for friendly games.
 

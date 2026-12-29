@@ -468,6 +468,28 @@ footer span svg {
   width: 19px;
   height: 19px;
 }
+.notes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 28px;
+}
+.credit {
+  font:
+    500 15px Barlow,
+    sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.credit a {
+  display: inline-block;
+  padding: 4px 0;
+  color: var(--paper);
+  text-underline-offset: 3px;
+}
+.credit a:hover {
+  color: var(--fire);
+}
 .demoBtn {
   border: 1px solid #ffffff75;
   border-radius: 40px;
@@ -637,7 +659,7 @@ li::marker {
     min-height: max(100svh, 740px);
     justify-content: center;
     align-items: flex-end;
-    padding: 0 0 max(66px, 8svh);
+    padding: 0 0 max(86px, 10svh);
   }
   .hero {
     height: max(51%, 374px);
@@ -696,6 +718,13 @@ li::marker {
   }
   footer {
     justify-content: center;
+    font-size: 13px;
+  }
+  .notes {
+    flex-direction: column;
+    gap: 0;
+  }
+  .credit {
     font-size: 13px;
   }
   .demoBtn {

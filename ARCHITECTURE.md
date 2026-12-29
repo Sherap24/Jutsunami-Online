@@ -4,7 +4,7 @@
 
 ## Room contract
 
-The [public friend playtest](PLAYTEST.md) uses ten-character invites. The client checks room availability before camera access. HTTPS requests load one room snapshot and commit by revision. A stale writer retries the latest state. Clients ignore old revisions. Heartbeats and deadlines advance on requests. A new release can reuse existing records.
+The [public friend playtest](docs/PLAYTEST.md) uses ten-character invites. The client checks room availability before camera access. HTTPS requests load one room snapshot and commit by revision. A stale writer retries the latest state. Clients ignore old revisions. Heartbeats and deadlines advance on requests. A new release can reuse existing records.
 
 In the Node version, a six-character random invitation selects one of up to 1,000 ephemeral two-seat rooms. The invite grants the second seat. Only a private random token returned to its owner can recover a seat. Clients use sessionStorage. The socket checks origin host, payload size, rate and heartbeat. Restarting the process drops all rooms.
 
@@ -55,6 +55,6 @@ The worker also gives the page hand points to draw the outline over the preview,
 
 Six Seven follows wrists ordered by screen position. With two hand detections it checks for at least two unfolded fingers per hand using local 3D joints. During a Six Seven prompt only, if the model loses a hand, a local Pose Landmarker Lite can supply two visible wrists from raised, uncrossed forearms. The fallback cannot verify hidden fingers. A visible fist blocks the motion and the one-hand peace, fist, peace alternative stays available. Pose inference is optional at runtime. A model startup failure leaves hand tracking available.
 
-The swap tracker keeps the stronger of two nearby observations. A 4% vertical gap can establish the higher side. Two opposed changes 80–1600 ms apart are required. Each crossing needs combined travel of 9% of image height and individual movement calibrated to 2.5–4% from the first held palm. Each wrist contributes at least 18% of the total change. A larger opposed swing also works when resting heights differ. Brief missing observations preserve progress for up to 180 ms. Only TemporalGate emits a sign. See [comparison and limitations](SIX_SEVEN.md).
+The swap tracker keeps the stronger of two nearby observations. A 4% vertical gap can establish the higher side. Two opposed changes 80–1600 ms apart are required. Each crossing needs combined travel of 9% of image height and individual movement calibrated to 2.5–4% from the first held palm. Each wrist contributes at least 18% of the total change. A larger opposed swing also works when resting heights differ. Brief missing observations preserve progress for up to 180 ms. Only TemporalGate emits a sign. See [comparison and limitations](docs/SIX_SEVEN.md).
 
 **Bot duels.** `src/bot.ts` runs the server's `Rooms` class inside the page and signs in the second seat, so rules, damage and Memory mode match a friend duel with no server traffic. It pauses whenever the player cannot sign: a menu, a hidden tab or a stopped camera. The interrupted turn restarts. Refreshing ends the duel. The sign times per level are guesses.

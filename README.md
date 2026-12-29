@@ -1,14 +1,42 @@
 # Jutsunami Online
 
-[Play online](https://jutsunami-online.effervescentfacet8.chatgpt.site/) · [Invite instructions, public deployment and scaling plan](PLAYTEST.md)
+**[Play online](https://jutsunami.playa.workers.dev/)** · [Watch the demo, no webcam needed](https://jutsunami.playa.workers.dev/?demo=1) · [How it works](ARCHITECTURE.md)
 
-Two players race through the same hand signs. No accounts, microphone or public chat. Friends can turn on live video, except on the Sites edition. Everything here runs separately from the Python desktop demo.
+[![A duel: the fox lands Alien Pickup, the tiger answers with Touch Grass, then the fox lands Six Seven](docs/media/gameplay.gif)](https://jutsunami.playa.workers.dev/?demo=1)
+
+_Highlights from a two-player match on a local server. Signs came from the development keyboard shortcut, not a camera._
+
+Two players race through the same hand signs on webcam. The first to finish lands the hit. Play a friend by private link, or fight a bot. No accounts, microphone or public chat. Friends see each other on silent live video, which either can turn off. The older Sites edition has no video. Everything here runs separately from the Python desktop demo.
+
+Built by [Asahi Lama Sherpa](https://www.asahilamasherpa.com).
+
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph browser["Each player's browser"]
+    camera[Webcam] --> worker["Web worker<br/>MediaPipe hand tracking"]
+    worker --> gate["Sign rules<br/>and hold timing"]
+    gate --> ui["React client"]
+  end
+  ui -- "sign events only" --> room["Room server<br/>turn order, damage, deadlines"]
+  room -- "match state" --> ui
+  ui <-. "optional silent video<br/>between friends" .-> friend["Friend's browser"]
+```
+
+- Hand tracking runs on the player's device. The server receives signs, not camera frames, unless friends share video and their network blocks a direct call.
+- The server decides who finished first and how much damage lands. A client cannot set its own score.
+- The same room rules run on Cloudflare, with one Durable Object per duel, and on a plain Node server. Bot duels run them inside the page.
+
+Recognition has been tested with synthetic hand data only. There are no accuracy results from real cameras yet.
+
+## Moves
 
 Choose **Watch demo** to preview all five hits without enabling the camera. **Alien Pickup** scans and returns an earthling. **Touch Grass** catches a rare gamer outdoors. In **Talent Show**, one judge loves you unconditionally. Both players see the same two comedy hits in the opening rounds, then Six Seven and Aura Overload if the duel lasts that long. The next rematch opens with the unused gag.
 
-## Continuing development
+## Project documents
 
-Start with [NEXT_SESSION.md](NEXT_SESSION.md) for the live release, verification steps and priorities. See [product](PRODUCT.md), [architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md) and [agent instructions](AGENTS.md).
+[Architecture](ARCHITECTURE.md) · [Cloudflare hosting](CLOUDFLARE.md) · [Playtest guide](docs/PLAYTEST.md) · [Product](docs/PRODUCT.md) · [Roadmap](docs/ROADMAP.md) · [Current state and next steps](docs/NEXT_SESSION.md) · [Agent instructions](AGENTS.md)
 
 ## Run locally
 
@@ -34,7 +62,7 @@ Open [localhost:3000](http://localhost:3000). Development binds to loopback. Dev
 
 **Rasengan.** In Practice, choose the Rasengan tab and hold up one open palm to charge an orb. Make a fist to throw it. This drill is solo only.
 
-**Camera help.** Face soft light, center shoulders and hands, keep fingertips visible, and move away from clutter. To repeat just the motion, select Six Seven at the Practice camera check and choose Practice Six Seven. Watch Start, Swap and Back light up. Keep fingers relaxed. Leave shoulders and elbows in view so the wrist fallback can follow edge-on hands. Look for **Wrist tracking** on the camera preview. See [Six Seven tests and limitations](SIX_SEVEN.md). After denial, allow the camera for the site and retry. If busy, close other camera apps. The outline shows which hands the camera found. Turn it off in Settings. A room keeps local tracking active through lobby and results for quick rematches. Back, Leave room or a terminal room error stops capture.
+**Camera help.** Face soft light, center shoulders and hands, keep fingertips visible, and move away from clutter. To repeat just the motion, select Six Seven at the Practice camera check and choose Practice Six Seven. Watch Start, Swap and Back light up. Keep fingers relaxed. Leave shoulders and elbows in view so the wrist fallback can follow edge-on hands. Look for **Wrist tracking** on the camera preview. See [Six Seven tests and limitations](docs/SIX_SEVEN.md). After denial, allow the camera for the site and retry. If busy, close other camera apps. The outline shows which hands the camera found. Turn it off in Settings. A room keeps local tracking active through lobby and results for quick rematches. Back, Leave room or a terminal room error stops capture.
 
 ## Verify
 

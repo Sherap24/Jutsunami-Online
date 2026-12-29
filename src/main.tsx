@@ -39,6 +39,8 @@ import './battle.css'
 
 const params = new URLSearchParams(location.search)
 const invitation = params.get('room')?.trim().toUpperCase() || ''
+// A link for visitors without a webcam or a friend. An invitation comes first.
+const demoLink = !invitation && params.has('demo')
 if (import.meta.env.DEV && params.has('sim')) sessionStorage.setItem('sim', params.get('sim')!)
 const sim = import.meta.env.DEV && sessionStorage.getItem('sim') === '1'
 const drills: Sign[][] = [
@@ -131,7 +133,7 @@ function App() {
   const { match, seat, status, rtt, error, offset } = connection
   const [solo, setSolo] = useState(false)
   const [level, setLevel] = useState<Level>()
-  const [modal, setModal] = useState<'help' | 'settings' | 'demo' | null>(null)
+  const [modal, setModal] = useState<'help' | 'settings' | 'demo' | null>(demoLink ? 'demo' : null)
   const [mute, setMute] = useState(localStorage.getItem('mute') === 'true')
   const [reduced, setReduced] = useState(localStorage.getItem('motion') === 'true' || media.matches)
   const [shake, setShake] = useState(localStorage.getItem('shake') !== 'false')
@@ -194,7 +196,11 @@ function App() {
   }, [])
   const away = !!modal || hidden || camera !== 'ready'
   useEffect(() => duel.current?.pause(away), [away])
-  const close = () => setModal(null)
+  function close() {
+    // Reloading or sharing the page afterwards gives the normal home screen.
+    if (modal === 'demo' && demoLink) history.replaceState(null, '', '/')
+    setModal(null)
+  }
   useEffect(() => {
     if (modal) dialog.current?.showModal()
     else dialog.current?.close()
@@ -713,6 +719,8 @@ function App() {
         ref={dialog}
         onCancel={close}
         onClick={(e) => {
+          // A demo opened from a link stays silent until the first click.
+          if (modal === 'demo') sound(!mute)
           if (e.target === dialog.current) close()
         }}
       >
