@@ -113,12 +113,24 @@ export function Home({
         </div>
       </section>
       <footer>
-        <span>
-          <ShieldCheck />
-          {videoSupported
-            ? 'Only friends you invite can see you'
-            : 'Your camera stays on your device'}
-        </span>
+        <div className="notes">
+          <span>
+            <ShieldCheck />
+            {videoSupported
+              ? 'Only friends you invite can see you'
+              : 'Your camera stays on your device'}
+          </span>
+          <small className="credit">
+            Built by{' '}
+            <a href="https://www.asahilamasherpa.com" target="_blank" rel="noopener">
+              Asahi Lama Sherpa
+            </a>{' '}
+            •{' '}
+            <a href="https://github.com/Sherap24/Jutsunami-Online" target="_blank" rel="noopener">
+              Code
+            </a>
+          </small>
+        </div>
         <button className="demoBtn" aria-label="Watch demo" onClick={demo}>
           <Play fill="currentColor" />
           Watch demo

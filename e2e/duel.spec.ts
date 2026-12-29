@@ -206,6 +206,25 @@ test('practice, accessibility controls, and one-handed Six Seven', async ({ page
   }
 })
 
+test('a demo link plays without a camera, then leaves the normal home screen', async ({ page }) => {
+  await page.setViewportSize(mobile)
+  await page.goto('http://127.0.0.1:4174/?demo=1')
+  await expect(page.getByRole('heading', { name: 'Duel demo' })).toBeVisible()
+  await expect(page.locator('dialog .fx')).toBeVisible()
+  expect(await page.locator('video').evaluate((v) => (v as HTMLVideoElement).srcObject)).toBeNull()
+  await button(page, /done/i).click()
+  await expect(page.locator('dialog')).toBeHidden()
+  await expect(page.getByRole('link', { name: 'Asahi Lama Sherpa' })).toBeVisible()
+  expect(new URL(page.url()).search).toBe('')
+  await page.reload()
+  await expect(button(page, /play a friend/i)).toBeVisible()
+  await expect(page.locator('dialog')).toBeHidden()
+
+  await page.goto('http://127.0.0.1:4174/?demo=1&room=ABC123')
+  await expect(page.getByText('Room • ABC123')).toBeVisible()
+  await expect(page.locator('dialog')).toBeHidden()
+})
+
 test('watch all three comedy attacks on a phone without camera access', async ({ page }) => {
   await page.setViewportSize(mobile)
   await page.goto('http://127.0.0.1:4174/')
