@@ -84,4 +84,4 @@ Imported the ten game commits into Sherap24/Jutsunami-Online. The game tree at 8
 
 ## Ready for portfolio visitors
 
-- `/?demo=1` opens Watch demo without a camera or a friend. Added a page description, a share image and a builder credit. The README opens with a clip recorded using keyboard input. Working notes moved into docs. The page still asks search engines not to list it.
+- `/?demo=1` opens Watch demo without a camera or a friend. Added a page description, a share image and a builder credit. The README opens with a clip recorded using keyboard input. Working notes moved into docs. With the owner’s approval, search engines may now list the page.
