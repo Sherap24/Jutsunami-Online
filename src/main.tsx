@@ -27,6 +27,7 @@ import { Arena, Practice, Lobby, Results, type Call } from './Combat'
 import { Rasengan } from './Rasengan'
 import { videoSupported } from './video'
 import { Duel, initial, tokenFor } from './client'
+import { askRoom, refusal } from './limit'
 import { type Level } from './bot'
 import { HandOutline } from './HandOutline'
 import { Hand, labels, tips } from './signs'
@@ -54,22 +55,33 @@ const sixOnly: Sign[] = ['67']
 type Mode = 'home' | 'setup' | 'online' | 'practice'
 const media = matchMedia('(prefers-reduced-motion: reduce)')
 
-function InviteCheck({ room, confirm }: { room: string; confirm: (room: string) => void }) {
+function InviteCheck({
+  room,
+  confirm,
+  fightBot,
+}: {
+  room: string
+  confirm: (room: string) => void
+  fightBot: () => void
+}) {
   const [attempt, setAttempt] = useState(0)
-  const [failure, setFailure] = useState<{ title: string; message: string }>()
+  const [failure, setFailure] = useState<{ title: string; message: string; limit?: boolean }>()
   useEffect(() => {
     const controller = new AbortController()
     const timer = window.setTimeout(() => controller.abort(), 7000)
     let active = true
     async function check() {
       try {
-        const response = await fetch('/api/duel', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ event: { type: 'check', room } }),
-          signal: controller.signal,
-          cache: 'no-store',
-        })
+        const response = await askRoom(room, controller.signal)
+        const refused = await refusal(response.clone())
+        if (refused) {
+          if (active)
+            setFailure({
+              title: refused.limit ? 'Friend duels are full today' : 'Game server busy',
+              ...refused,
+            })
+          return
+        }
         const data = await response.json()
         if (!active) return
         if (response.status === 200 && data?.available === true) return confirm(room)
@@ -118,6 +130,11 @@ function InviteCheck({ room, confirm }: { room: string; confirm: (room: string) 
           >
             Try again
           </button>
+          {failure.limit && (
+            <button className="cta alt" onClick={fightBot}>
+              Fight a bot
+            </button>
+          )}
         </>
       )}
     </section>
@@ -315,6 +332,12 @@ function App() {
     setIndex(0)
     history.replaceState(null, '', '/')
   }
+  function fightBot() {
+    home()
+    setSolo(false)
+    setLevel('medium')
+    setMode('setup')
+  }
   function enter(code: string) {
     sound(!mute)
     if (solo) {
@@ -478,7 +501,9 @@ function App() {
         />
       )}
       <div className={setup ? 'setupGrid' : mode === 'practice' ? 'drillGrid' : 'liveGrid'}>
-        {checkingInvite && <InviteCheck room={room} confirm={setConfirmedRoom} />}
+        {checkingInvite && (
+          <InviteCheck room={room} confirm={setConfirmedRoom} fightBot={fightBot} />
+        )}
         <section
           className={
             'camera' + (showCamera ? '' : ' hidden') + (camera === 'failed' ? ' failed' : '')
@@ -676,7 +701,12 @@ function App() {
                     ? 'The bot got tired of waiting.'
                     : 'Your friend left or the room expired.')}
               </p>
-              <button className="cta" onClick={home}>
+              {connection.limit && (
+                <button className="cta" onClick={fightBot}>
+                  Fight a bot
+                </button>
+              )}
+              <button className={connection.limit ? 'cta alt' : 'cta'} onClick={home}>
                 Back to menu
               </button>
             </section>

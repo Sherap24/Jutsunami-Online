@@ -23,6 +23,11 @@
   ],
   "ratelimits": [
     { "name": "CREATES", "namespace_id": "1001", "simple": { "limit": 12, "period": 60 } },
+    // Joins, invite checks and relay requests together, for one network.
+    { "name": "CALLS", "namespace_id": "1002", "simple": { "limit": 30, "period": 60 } },
   ],
-  "observability": { "enabled": false },
+  // Set BACKUP_VIDEO to "off" to stop backup video. Duels carry on with characters.
+  "vars": { "BACKUP_VIDEO": "on" },
+  // Errors only. Request logs would hold invite codes and addresses.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
 }

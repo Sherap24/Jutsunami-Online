@@ -37,13 +37,14 @@ class Wire implements Socket {
 }
 
 /** One room whose memory is wiped before every event, as after hibernation. */
-function cloud(forget = true) {
+function cloud(forget = true, blocks = Infinity) {
   let now = 1_000_000
   let alarm: number | undefined
   let host: RoomHost
   const data = new Map<string, string>()
   const wires: Wire[] = []
-  const billed = { rows: 0, requests: 0 }
+  const billed = { rows: 0, requests: 0, blocks: 1 }
+  const more = async () => billed.blocks < blocks && !!++billed.blocks
   const ctx: Context = {
     storage: {
       kv: {
@@ -69,7 +70,7 @@ function cloud(forget = true) {
     getWebSocketAutoResponseTimestamp: (socket) => (socket as Wire).heard,
   }
   const wake = () => {
-    if (forget || !host) host = new RoomHost(ctx, now)
+    if (forget || !host) host = new RoomHost(ctx, now, more)
     return host
   }
   const api = {
@@ -80,7 +81,7 @@ function cloud(forget = true) {
     },
     connect(create = false) {
       billed.requests++
-      const wire = new Wire({ code, create })
+      const wire = new Wire({ code, create, payer: create ? 'payer' : undefined })
       wires.push(wire)
       return wire
     },
@@ -264,6 +265,66 @@ test('oversized, malformed and flooding sockets are closed', () => {
   for (let i = 0; i < 31; i++) room.send(flood, { type: 'ping', at: 1 })
   assert.equal(flood.open, false)
   assert.equal(host.open, true)
+})
+
+test('flipping video never saves the room, and consent survives hibernation', () => {
+  const { room, host, guest } = lobby()
+  const { rows } = room.billed
+  for (let i = 0; i <= 200; i++) {
+    room.pass(1000)
+    room.send(host, { type: 'video', value: i % 2 === 0 })
+  }
+  assert.equal(room.billed.rows, rows)
+  assert.equal(guest.state.players[0]!.video, true)
+  room.send(guest, { type: 'video', value: true })
+  assert.equal(room.agreed(host.token), true)
+  room.send(host, { type: 'video', value: false })
+  assert.equal(room.agreed(guest.token), false)
+})
+
+test('a player who floods settings cannot save the room without limit', async () => {
+  const { room, host } = lobby(false)
+  const { rows } = room.billed
+  // An hour of one toggle every 400 ms, which stays under the message limit.
+  for (let i = 0; i < 9000; i++) {
+    room.pass(400, [])
+    room.send(host, { type: 'ready', value: i % 2 === 0 })
+    await new Promise(setImmediate)
+  }
+  assert.equal(host.open, true)
+  assert.ok(room.billed.rows - rows < 3600, room.billed.rows - rows + ' rows')
+})
+
+test('a sleeping room remembers a granted block instead of taking more', async () => {
+  const room = cloud(true)
+  const host = room.connect(true)
+  room.send(host, { type: 'create', name: 'Host' })
+  for (let i = 0; room.billed.blocks < 2; i++) {
+    room.pass(2000, [])
+    room.send(host, { type: 'ready', value: i % 2 === 0 })
+    await new Promise(setImmediate)
+  }
+  // Every ping wakes a room that has lost its memory.
+  for (let i = 0; i < 100; i++) {
+    room.pass(15_000)
+    await new Promise(setImmediate)
+  }
+  assert.ok(room.billed.blocks <= 3, room.billed.blocks + ' blocks')
+})
+
+test('a room without more allowance closes and says why', async () => {
+  const room = cloud(false, 3)
+  const host = room.connect(true)
+  room.send(host, { type: 'create', name: 'Host' })
+  for (let i = 0; i < 2000 && host.open; i++) {
+    room.pass(2000, [])
+    room.send(host, { type: 'ready', value: i % 2 === 0 })
+    await new Promise(setImmediate)
+  }
+  assert.equal(host.open, false)
+  assert.equal((host.events.at(-1) as { limit?: boolean }).limit, true)
+  assert.equal(room.data.size, 0)
+  assert.ok(room.billed.rows <= 3 * 50 + 25, room.billed.rows + ' rows')
 })
 
 test('a video call survives hibernation, stays out of storage and needs a seat for its relay', () => {

@@ -85,3 +85,9 @@ Imported the ten game commits into Sherap24/Jutsunami-Online. The game tree at 8
 ## Ready for portfolio visitors
 
 - `/?demo=1` opens Watch demo without a camera or a friend. Added a page description, a share image and a builder credit. The README opens with a clip recorded using keyboard input. Working notes moved into docs. With the owner’s approval, search engines may now list the page.
+
+## Sharing out the free day
+
+- One connection could use the day's 100,000 storage rows in about an hour by flipping its video switch. Video consent no longer writes to storage, rooms pay from a daily share per network, and joins, checks and relay requests are limited. A script flooding the Worker with requests can still stop friend duels for the day, which needs a domain and an edge rule to prevent.
+- Backup video is limited to 25 two-minute leases a day until Cloudflare's counting rule for the free plan is confirmed. It has an off switch.
+- Players now learn when the day's limit resets and can go straight to a bot. An hourly GitHub check creates a real room and opens an issue if it fails.

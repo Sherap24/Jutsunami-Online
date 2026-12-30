@@ -63,3 +63,27 @@ test('two players finish a match, survive a reload and rematch on Cloudflare', a
   await expect(page.getByRole('alert')).toContainText('left')
   await rival.context().close()
 })
+
+test('a used-up day says when duels return and offers a bot', async ({ page }) => {
+  await fakeTracking(page)
+  // Cloudflare answers like this by itself once the free requests are gone.
+  await page.route('**/api/duel', (route) => route.fulfill({ status: 429, body: 'error 1027' }))
+  await page.goto('/?room=AAAAAAAAAA')
+  await expect(page.getByText('Friend duels are full today')).toBeVisible()
+  await expect(page.getByRole('alert')).toContainText('back at')
+  await button(page, /fight a bot/i).click()
+  await button(page, /enable camera/i).click()
+  await button(page, /meet the bot/i).click()
+  await expect(button(page, /ready up/i)).toBeVisible()
+
+  // Creating a room meets the same limit over the socket.
+  await page.goto('/')
+  await page.routeWebSocket('**/ws', (socket) => {
+    socket.send(JSON.stringify({ type: 'error', message: 'Full today.', limit: true }))
+  })
+  await button(page, /play a friend/i).click()
+  await prepare(page, 'Fox')
+  await button(page, /create room/i).click()
+  await expect(page.getByRole('alert')).toContainText('Full today. They’re back at')
+  await expect(button(page, /fight a bot/i)).toBeVisible()
+})
