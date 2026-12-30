@@ -2,7 +2,7 @@
 
 **[Play online](https://jutsunami.playa.workers.dev/)** · [Watch the demo, no webcam needed](https://jutsunami.playa.workers.dev/?demo=1) · [How it works](ARCHITECTURE.md)
 
-[![A duel: the fox lands Alien Pickup, the tiger answers with Touch Grass, then the fox lands Six Seven](docs/media/gameplay.gif)](https://jutsunami.playa.workers.dev/?demo=1)
+[![A duel: the fox lands Alien Pickup, then the tiger answers with Touch Grass](docs/media/gameplay.gif)](https://jutsunami.playa.workers.dev/?demo=1)
 
 _Highlights from a two-player match on a local server. Signs came from the development keyboard shortcut, not a camera._
 
@@ -32,7 +32,7 @@ Recognition has been tested with synthetic hand data only. There are no accuracy
 
 ## Moves
 
-Choose **Watch demo** to preview all five hits without enabling the camera. **Alien Pickup** scans and returns an earthling. **Touch Grass** catches a rare gamer outdoors. In **Talent Show**, one judge loves you unconditionally. Both players see the same two comedy hits in the opening rounds, then Six Seven and Aura Overload if the duel lasts that long. The next rematch opens with the unused gag.
+Choose **Watch demo** to preview all four hits without enabling the camera. **Alien Pickup** scans and returns an earthling. **Touch Grass** catches a rare gamer outdoors. In **Talent Show**, one judge loves you unconditionally. Both players see the same three comedy hits in the opening rounds, then **Aura Overload** in round four if the duel lasts that long. Every hit takes 34 HP. A rematch opens with a different gag.
 
 ## Project documents
 
@@ -47,22 +47,22 @@ npm ci
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000). Development binds to loopback. Dev and build automatically prepare MediaPipe files from npm and fetch the pinned [Google hand model](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task) and [Pose Landmarker Lite](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task) once, checking both SHA-256 digests. A fresh build needs network access. All runtime assets load from the same origin. For a corporate proxy, use current Node 24 with standard HTTPS_PROXY settings.
+Open [localhost:3000](http://localhost:3000). Development binds to loopback. Dev and build automatically prepare MediaPipe files from npm and fetch the pinned [Google hand model](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task) once, checking its SHA-256 digest. A fresh build needs network access. All runtime assets load from the same origin. For a corporate proxy, use current Node 24 with standard HTTPS_PROXY settings.
 
 ## Play with a friend
 
 1. Use separate laptops with front-facing webcams. A camera needs a **trusted HTTPS** page or loopback. An ordinary HTTP LAN IP will generally fail. Both browsers must reach one server.
 2. For a private two-laptop test without deployment, run the app on laptop A. If A already accepts SSH from B, on B run `ssh -N -L 3000:127.0.0.1:3000 USER@HOST`, replacing USER and HOST with the login and address of A. Keep that terminal open. Each laptop now reaches the same service at `http://localhost:3000`. Close the tunnel afterward with Ctrl+C. Alternatively, use a single trusted HTTPS host accessible to both of you.
 3. On A, choose **Play a friend**, enter a nickname, enable the camera, and hold up one open palm until calibrated. Try the other sign tiles, then choose **Create room**. Send **Copy link** privately to B. Keep your tab open.
-4. On B, open the link, pick another name, calibrate, then **Join room**. Both choose **Ready up**. After the countdown, make the highlighted sign. The next one appears when it lands. The host can choose **Memory** in the lobby to show the combo only during the countdown. Avoid showing your other hand until Six Seven. Hold each pose until it checks off.
-5. Start with an open palm, make a fist, then show a V. First completion scores 34 damage. For Six Seven, face both palms toward the ceiling as if balancing two trays, one high and one low. Swap heights twice in opposite directions. A one-hand alternative is peace → fist → peace. Six Seven scores 50. Damage stops at zero.
+4. On B, open the link, pick another name, calibrate, then **Join room**. Both choose **Ready up**. After the countdown, make the highlighted sign. The next one appears when it lands. The host can choose **Memory** in the lobby to show the combo only during the countdown. Keep your other hand out of view. Hold each pose until it checks off.
+5. Start with an open palm, make a fist, then show a V. First completion scores 34 damage. From round three, combos have four signs. Damage stops at zero.
 6. At the KO, save a scorecard locally or vote **Rematch** on both screens. To change opponents, **Invite another friend** closes the old room. A refresh requires promptly enabling the camera, recalibrating and selecting **Resume duel** in the same tab within 45 seconds.
 
 **Fight a bot.** No friend around? Choose **Fight a bot**, pass the camera check, then pick Easy, Medium or Hard. The bot runs on your device.
 
 **Rasengan.** In Practice, choose the Rasengan tab and hold up one open palm to charge an orb. Make a fist to throw it. This drill is solo only.
 
-**Camera help.** Face soft light, center shoulders and hands, keep fingertips visible, and move away from clutter. To repeat just the motion, select Six Seven at the Practice camera check and choose Practice Six Seven. Watch Start, Swap and Back light up. Keep fingers relaxed. Leave shoulders and elbows in view so the wrist fallback can follow edge-on hands. Look for **Wrist tracking** on the camera preview. See [Six Seven tests and limitations](docs/SIX_SEVEN.md). After denial, allow the camera for the site and retry. If busy, close other camera apps. The outline shows which hands the camera found. Turn it off in Settings. A room keeps local tracking active through lobby and results for quick rematches. Back, Leave room or a terminal room error stops capture.
+**Camera help.** Face soft light, center shoulders and hands, keep fingertips visible, and move away from clutter. Show one hand at a time. After denial, allow the camera for the site and retry. If busy, close other camera apps. The outline shows which hands the camera found. Turn it off in Settings. A room keeps local tracking active through lobby and results for quick rematches. Back, Leave room or a terminal room error stops capture.
 
 ## Verify
 
@@ -75,7 +75,7 @@ npm run e2e
 
 The browser suite uses system Chromium at /usr/bin/chromium when available, otherwise Playwright Chromium. It builds the app and runs loopback dev and production servers on 4173 and 4174. Screenshots from automated play use fake players and go into ignored test-results/. The permission test uses a synthetic video device. Several tests replace the detector with synthetic landmarks. These checks cannot establish recognition accuracy.
 
-**Developer shortcut.** On the dev server only, open `/?sim=1` and append `&sim=1` to the room URL in a separate browser context. Use 1 palm, 2 fist, 3 peace and 4 Six Seven. A tab remembers this until `/?sim=0` or tab close. Copied invites omit it. Production strips the shortcut.
+**Developer shortcut.** On the dev server only, open `/?sim=1` and append `&sim=1` to the room URL in a separate browser context. Use 1 palm, 2 fist and 3 peace. A tab remembers this until `/?sim=0` or tab close. Copied invites omit it. Production strips the shortcut.
 
 ## Self-host the Node WebSocket version
 
@@ -106,7 +106,7 @@ Pass variables to the server process. No keys, database or paid inference requir
 ### Physical playtest
 
 - [ ] Try recent Chrome/Edge on laptop, Safari on iPhone and Chrome on Android. Check portrait, landscape, rear/front camera choice, denial, retry and device-in-use.
-- [ ] Try both hands separately, varying distance, skin tone, backlight and seated framing. Check a fist, palm, peace, deliberate swaps, still palms, common motion, missing hands and casual movement.
+- [ ] Try both hands separately, varying distance, skin tone, backlight and seated framing. Check a fist, palm, peace, two hands in view, missing hands and casual movement.
 - [ ] Check both players see one countdown and the same signs, trade hits, disconnect one device and resume, finish, save the card, and rematch. Test reduced motion and mute. Check camera indicators turn off on exit.
 - [ ] With consent, measure missed signs, false activations per minute, time to first hit, median and tail trigger latency, frame rate and voluntary rematches. Do not collect personal media by default. Follow AGENTS.md before reporting accuracy.
 - [ ] Before a camera session, run the simulated near misses with `npx tsx --test tests/nearmiss.test.ts`. Set `NEARMISS_MINUTES=60` for a longer run. They print false activations per simulated minute and list movements known to trigger. They are not webcam accuracy, so try those same movements on a real camera.

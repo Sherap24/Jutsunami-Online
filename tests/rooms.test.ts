@@ -5,7 +5,7 @@ import test from 'node:test'
 import { WebSocket } from 'ws'
 import { Rooms } from '../server/rooms'
 import { attachSocket } from '../server/socket'
-import type { Match, ServerEvent, Sign } from '../shared'
+import { cutaways, type Match, type ServerEvent, type Sign } from '../shared'
 
 function peer() {
   const events: ServerEvent[] = []
@@ -108,7 +108,6 @@ test('both clients agree on knockout, stats and unanimous rematch', () => {
     assert.equal(a.state.damage, i === 3 ? 32 : 34)
     rooms.tick(a.state.until)
   }
-  assert.equal(a.state.attack, 'Six Seven')
   assert.deepEqual(a.state, b.state)
   assert.equal(a.state.phase, 'results')
   assert.equal(a.state.winner, 0)
@@ -132,25 +131,36 @@ test('both clients agree on knockout, stats and unanimous rematch', () => {
   assert.deepEqual(a.state, b.state)
 })
 
-test('one-handed Six Seven route validates every step and respects configured HP', () => {
-  const { rooms, a, sign, finish } = duel(160)
-  for (let i = 0; i < 2; i++) {
+test('longer duels use four signs, a blast every fourth round, and the same damage', () => {
+  const { rooms, a, finish } = duel(200)
+  const rounds = []
+  while (a.state.phase !== 'results') {
+    const { round, sequence, attack } = a.state
+    assert.equal(sequence.length, round > 2 ? 4 : 3)
+    // The hand has to leave each sign before it can count again.
+    sequence.forEach((sign, i) => i && assert.notEqual(sign, sequence[i - 1]))
+    rounds.push(attack === 'Aura Overload')
     finish(a, a.state.until + 100)
+    assert.equal(a.state.damage, round === 6 ? 30 : 34)
     rooms.tick(a.state.until)
   }
-  const now = a.state.until + 200
-  assert.equal(a.state.sequence[1], '67')
-  sign(a, 0, a.state.sequence[0], now)
-  sign(a, 1, 'peace', now)
-  sign(a, 1, 'peace', now)
-  sign(a, 2, 'peace', now)
-  assert.equal(a.state.players[0]?.alt, 1)
-  sign(a, 2, 'fist', now)
-  sign(a, 3, 'peace', now)
-  assert.equal(a.state.damage, 50)
-  assert.equal(a.state.players[1]?.hp, 42)
-  rooms.tick(a.state.until)
-  assert.equal(a.state.sequence.length, 4)
+  assert.deepEqual(rounds, [false, false, false, true, false, false])
+})
+
+test('a duel saved by an older release drops a retired sign and can be finished', () => {
+  const { rooms, a, b } = duel()
+  rooms.tick(3000)
+  const saved = JSON.parse(JSON.stringify(rooms.only))
+  saved.state.sequence = ['fist', '67']
+  saved.state.attack = 'Six Seven'
+  const after = new Rooms()
+  after.restore(saved, [a.send, b.send], 3100)
+  const { turn, sequence } = after.only!.state
+  assert.deepEqual(sequence, ['palm', 'fist', 'peace'])
+  after.receive(a.send, { type: 'sign', turn, index: 0, signs: sequence }, 3200)
+  assert.equal(a.state.phase, 'attack')
+  assert.equal(a.state.attack, 'Aura Overload')
+  assert.equal(a.state.players[1]?.hp, 66)
 })
 
 test('refresh rotates turns, preserves damage, and retires the previous socket', () => {
@@ -243,15 +253,14 @@ test('cutaways agree on both screens, survive a pause, and rotate on a rematch',
   for (let match = 0; match < 3; match++) {
     const first = a.state.attack
     openings.add(first)
+    const seen = new Set<string>()
     const now = a.state.until
     rooms.disconnect(b.send, now - 200)
     rooms.receive(b.send, { type: 'resume', room: a.state.room, token: b.token }, now)
     assert.equal(a.state.attack, first)
     for (let i = 1; i <= 3; i++) {
       assert.equal(a.state.attack, b.state.attack)
-      if (i < 3) assert.ok(['Alien Pickup', 'Touch Grass', 'Talent Show'].includes(a.state.attack))
-      if (i === 2) assert.notEqual(first, a.state.attack)
-      if (i === 3) assert.equal(a.state.attack, 'Six Seven')
+      seen.add(a.state.attack)
       finish(a, a.state.until + 500)
       const end = a.state.until
       rooms.tick(end)
@@ -259,6 +268,7 @@ test('cutaways agree on both screens, survive a pause, and rotate on a rematch',
         for (const peer of [a, b])
           rooms.receive(peer.send, { type: 'rematch', value: true }, end + 100)
     }
+    assert.deepEqual([...seen].sort(), [...cutaways].sort())
   }
   assert.equal(openings.size, 3)
 })

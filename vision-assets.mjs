@@ -12,11 +12,6 @@ export const models = {
     name: 'hand_landmarker',
     checksum: 'fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1',
   },
-  pose: {
-    task: 'pose_landmarker',
-    name: 'pose_landmarker_lite',
-    checksum: '59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a',
-  },
 }
 
 const modelPath = ({ name, checksum }) => `/vision/${name}-${checksum.slice(0, 8)}/${name}.task`
@@ -24,5 +19,4 @@ const modelPath = ({ name, checksum }) => `/vision/${name}-${checksum.slice(0, 8
 export const visionPaths = {
   wasm: `/vision/wasm-${version}`,
   hand: modelPath(models.hand),
-  pose: modelPath(models.pose),
 }

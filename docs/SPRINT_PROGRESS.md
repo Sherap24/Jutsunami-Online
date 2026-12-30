@@ -22,7 +22,7 @@ Earlier hashes refer to the [original online sprint](https://github.com/Sherap24
 
 ## Six Seven detector comparison
 
-- Reviewed other implementations and compared 292f6fa with 67 Duels on identical motion traces. See [SIX_SEVEN.md](SIX_SEVEN.md). Added a smaller swap threshold, a check for differently positioned arms and a local pose fallback only during the gesture. The one-hand alternative stays available. Node 24 passed 26 tests, including 144 compact, rapid and intermittent regressions. Both real MediaPipe tasks started together on the private preview after fixing module caching.
+- Reviewed other implementations and compared 292f6fa with 67 Duels on identical motion traces. Added a smaller swap threshold, a check for differently positioned arms and a local pose fallback only during the gesture. The one-hand alternative stays available. Node 24 passed 26 tests, including 144 compact, rapid and intermittent regressions. Both real MediaPipe tasks started together on the private preview after fixing module caching.
 - Chromium 156 passed all eight scenarios across runs. Five passed initially. After correcting the async detector fixture, loader URL and restarting the test servers with the rebuilt assets, all four targeted checks passed, including the synthetic KO, pose-only drill and both real models on blank input. Type checking, production build and formatting passed. Python 3.12.14 passed 162 tests, compileall and Ruff. No physical camera data was used.
 
 ## Main orchestrator and specialist threads
@@ -91,3 +91,8 @@ Imported the ten game commits into Sherap24/Jutsunami-Online. The game tree at 8
 - One connection could use the day's 100,000 storage rows in about an hour by flipping its video switch. Video consent no longer writes to storage, rooms pay from a daily share per network, and joins, checks and relay requests are limited. A script flooding the Worker with requests can still stop friend duels for the day, which needs a domain and an edge rule to prevent.
 - Backup video is limited to 25 two-minute leases a day until Cloudflare's counting rule for the free plan is confirmed. It has an off switch.
 - Players now learn when the day's limit resets and can go straight to a bot. An hourly GitHub check creates a real room and opens an issue if it fails.
+
+## Six Seven removed
+
+- The owner asked for it to go because the sign still did not work. Removed the move, its drill, its artwork and sound, and the pose model that existed only to track it. Every hit now takes 34 HP. The three comedy attacks rotate and Aura Overload lands every fourth round. The time trial ends in Peace and keeps one best time. A duel saved by the older release swaps the retired sign for a normal combo.
+- All 103 Node tests, 45 Chromium scenarios and type checking passed with synthetic hands. Physical cameras remain untested.

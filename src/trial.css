@@ -38,12 +38,6 @@
 .practice.trial .sequence .hand {
   height: 38px;
 }
-.practice.trial .sequence .pair {
-  height: 38px;
-}
-.practice.trial .sequence .pair .hand {
-  width: 30px;
-}
 .splits {
   list-style: none;
   padding: 0;
@@ -117,12 +111,8 @@
     letter-spacing: 0;
     padding: 7px 3px 5px;
   }
-  .practice.trial .sequence .hand,
-  .practice.trial .sequence .pair {
+  .practice.trial .sequence .hand {
     height: 30px;
-  }
-  .practice.trial .sequence .pair .hand {
-    width: 24px;
   }
   .splits {
     gap: 5px;

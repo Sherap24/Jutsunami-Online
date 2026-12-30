@@ -1,9 +1,13 @@
-export const signs = ['palm', 'fist', 'peace', '67'] as const
+export const signs = ['palm', 'fist', 'peace'] as const
 export type Sign = (typeof signs)[number]
-export const alternative: Sign[] = ['peace', 'fist', 'peace']
 export const cutaways = ['Alien Pickup', 'Touch Grass', 'Talent Show'] as const
 export type Cutaway = (typeof cutaways)[number]
-export type AttackName = Cutaway | 'Aura Overload' | 'Six Seven'
+export type AttackName = Cutaway | 'Aura Overload'
+// Rotate the comedy attacks, with the energy blast every fourth round.
+export function attackFor(round: number, opener = 0): AttackName {
+  const blasts = Math.floor(round / 4)
+  return round % 4 ? cutaways[(opener + round - 1 - blasts) % cutaways.length] : 'Aura Overload'
+}
 export type Seat = 0 | 1
 // Next reveals one sign at a time. Memory shows the combo only during the countdown.
 export const modes = ['next', 'memory'] as const
@@ -14,7 +18,6 @@ export type Fighter = {
   ready: boolean
   hp: number
   progress: number
-  alt?: number
   hits: number
   fastest: number | null // milliseconds
   rematch: boolean
@@ -62,7 +65,7 @@ export type ServerEvent =
   | { type: 'pong'; at: number; now: number }
   | { type: 'pong'; at?: undefined }
 
-// The longest turn is four inputs, including the one-handed Six Seven route.
+// The longest combo is four signs.
 export function readSigns(
   event: Record<string, unknown>,
 ): { index: number; signs: Sign[] } | undefined {
@@ -81,24 +84,9 @@ export function readSigns(
     return { index: event.index, signs: batch }
 }
 
-export const signIndex = (player: Fighter) => player.progress + (player.alt ?? 0)
-
 // Only advance input progress. The server alone commits the hit.
-export function advanceSign(
-  sequence: Sign[],
-  player: Pick<Fighter, 'progress' | 'alt'>,
-  sign: Sign,
-) {
-  const expected = sequence[player.progress]
-  if (sign !== expected) {
-    const alt = player.alt ?? 0
-    if (expected !== '67' || sign !== alternative[alt]) return false
-    // The last alternative input advances progress instead of counting twice.
-    if (alt + 1 < alternative.length) {
-      player.alt = alt + 1
-      return true
-    }
-  }
+export function advanceSign(sequence: Sign[], player: Pick<Fighter, 'progress'>, sign: Sign) {
+  if (sign !== sequence[player.progress]) return false
   player.progress++
   return true
 }

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { setTimeout as wait } from 'node:timers/promises'
-import { alternative, signs, type Sign } from '../shared'
+import { signs, type Sign } from '../shared'
 
 for (const transport of ['ws', 'http']) {
   for (const rtt of [400, 0, 200, 800]) {
@@ -59,17 +59,14 @@ for (const transport of ['ws', 'http']) {
         const slots = page.locator('.sequence > div')
         const steps = await slots.count()
         const start = Date.now()
-        let i = 0
         for (let step = 0; step < steps; step++) {
           // Each sign is revealed locally, without waiting for the server.
           await expect(slots.nth(step)).toHaveAttribute('data-sign', /./, { timeout: 180 })
           const next = (await slots.nth(step).getAttribute('data-sign')) as Sign
-          for (const sign of next === '67' ? alternative : [next]) {
-            if (i) await wait(Math.max(0, start + i * 300 - Date.now()))
-            await page.keyboard.press(String(signs.indexOf(sign) + 1))
-            if (i++ === 0 && rtt >= 400)
-              await expect.soft(page.locator('.sequence .done')).toHaveCount(1, { timeout: 180 })
-          }
+          if (step) await wait(Math.max(0, start + step * 300 - Date.now()))
+          await page.keyboard.press(String(signs.indexOf(next) + 1))
+          if (step === 0 && rtt >= 400)
+            await expect.soft(page.locator('.sequence .done')).toHaveCount(1, { timeout: 180 })
         }
         for (const p of [guest, page]) {
           await expect(p.getByTestId('hp-1')).toHaveText(['', '66 HP', '32 HP', '0 HP'][round], {

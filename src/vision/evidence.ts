@@ -3,8 +3,7 @@ import type { Sign } from '../../shared'
 /** Normalized MediaPipe coordinates. Depth uses the same scale as x. */
 export type Point = { x: number; y: number; z: number }
 export type Hand = readonly Point[]
-export type Pose = Exclude<Sign, '67'>
-export type Evidence = { scale: number; x: number; y: number; pose: Pose | null }
+export type Evidence = { scale: number; x: number; y: number; pose: Sign | null }
 
 const ramp = (value: number, low: number, high: number) =>
   Math.min(1, Math.max(0, (value - low) / (high - low)))
@@ -53,7 +52,7 @@ export function evaluate(hand: Hand, aspect: number): Evidence | null {
   function fit(...parts: number[]) {
     return 0.75 * Math.min(...parts) + 0.25 * (parts.reduce((a, b) => a + b, 0) / parts.length)
   }
-  const scores: [Pose, number][] = [
+  const scores: [Sign, number][] = [
     ['palm', fit(index, middle, ring, pinky)],
     ['peace', fit(index, middle, 1 - ring, 1 - pinky)],
     ['fist', fit(1 - index, 1 - middle, 1 - ring, 1 - pinky)],
@@ -74,81 +73,4 @@ export function palmPoint(hands: readonly Hand[], aspect: number) {
   if (usable.length !== 1) return undefined
   const [{ x, y, scale }] = usable
   return { x, y, size: scale }
-}
-
-export type Palm = { x: number; y: number; open: boolean }
-
-/**
- * A cupped hand seen edge-on has very little projected wrist-to-knuckle
- * length. Use 3D finger bend independently of static pose classification.
- * Use image coordinates only for motion; world coordinates are hand-local.
- */
-export function motionPalm(hand: Hand, aspect: number, world?: Hand): Palm | null {
-  if (hand.length !== 21 || !Number.isFinite(aspect) || aspect <= 0) return null
-  const points = world?.length === 21 ? world : hand
-  const factor = points === hand ? aspect : 1
-  const distance = (i: number, j: number) => {
-    const a = points[i],
-      b = points[j]
-    return Math.hypot((a.x - b.x) * factor, a.y - b.y, (a.z - b.z) * factor)
-  }
-  const base = [0, 5, 9, 13, 17].map((i) => hand[i])
-  if (
-    base.some((p) => !Number.isFinite(p.x + p.y + p.z) || p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1)
-  )
-    return null
-  const spread = Math.hypot((hand[5].x - hand[17].x) * aspect, hand[5].y - hand[17].y)
-  const reach = Math.hypot((hand[0].x - hand[9].x) * aspect, hand[0].y - hand[9].y)
-  if (Math.max(spread, reach) < 0.034) return null
-  const width = distance(5, 17)
-  if (!Number.isFinite(width) || width < 0.002) return null
-  let extended = 0
-  for (const i of [5, 9, 13, 17]) {
-    const arc = distance(i, i + 1) + distance(i + 1, i + 2) + distance(i + 2, i + 3)
-    // Allow a relaxed bend and a poorly localized little finger. Reject
-    // folded fingers using the chord, even if tips point at the camera.
-    if (
-      arc > 0.24 * width &&
-      distance(i, i + 3) > 0.74 * arc &&
-      distance(0, i + 3) > 0.85 * distance(0, i)
-    )
-      extended++
-  }
-  // Both models report the wrist. Use the same anchor through a dropout.
-  return { x: hand[0].x, y: hand[0].y, open: extended >= 2 }
-}
-
-export type Body = readonly (Point & { visibility?: number })[]
-
-/** Pose estimates wrists even when the palm is edge-on. It cannot reliably
- * classify fingers. Only request this evidence during a Six Seven prompt. */
-export function poseWrists(body: Body): [Palm, Palm] | null {
-  if (body.length !== 33) return null
-  for (const index of [11, 12, 13, 14, 15, 16]) {
-    const p = body[index]
-    if (
-      !p ||
-      !Number.isFinite(p.x + p.y) ||
-      !((p.visibility ?? 0) >= 0.55) ||
-      p.x < 0 ||
-      p.x > 1 ||
-      p.y < 0 ||
-      p.y > 1
-    )
-      return null
-  }
-  const [ls, rs, le, re, lw, rw] = body.slice(11, 17)
-  // Reject hanging arms, crossed wrists and head-level reaches.
-  if (
-    (ls.x - rs.x) * (lw.x - rw.x) <= 0 ||
-    lw.y > le.y + 0.055 ||
-    rw.y > re.y + 0.055 ||
-    lw.y < ls.y - 0.35 ||
-    rw.y < rs.y - 0.35
-  )
-    return null
-  return [
-    { x: lw.x, y: lw.y, open: true },
-    { x: rw.x, y: rw.y, open: true },
-  ]
 }

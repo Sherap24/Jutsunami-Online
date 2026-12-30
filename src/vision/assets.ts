@@ -1,4 +1,4 @@
-type Paths = { wasm: string; hand: string; pose: string }
+type Paths = { wasm: string; hand: string }
 export const paths: Paths = import.meta.env.VISION_PATHS
 
 let started = false

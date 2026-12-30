@@ -133,7 +133,7 @@ export async function startCamera(
       else recover()
     }
   }
-  // Inspect playback independently of inference. A slow pose model intentionally
+  // Inspect playback independently of inference. Slow hand tracking
   // blocks capture while the video itself continues to advance.
   function check() {
     if (document.hidden || closed) return

@@ -12,7 +12,6 @@ async function syntheticHands(page: Page) {
       body: `let landmarks=[${JSON.stringify(hand())}];
           new BroadcastChannel('fixtures').onmessage=e=>{landmarks=e.data}
           export const FilesetResolver={forVisionTasks:()=>({})};
-          export const PoseLandmarker={createFromOptions:async()=>{throw Error('unused')}};
           export const HandLandmarker={createFromOptions:async()=>({
             detectForVideo:()=>({landmarks})
           })}`,
