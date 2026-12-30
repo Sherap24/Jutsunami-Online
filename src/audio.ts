@@ -65,9 +65,7 @@ export function impact(name: AttackName) {
     ;[523, 659, 784, 1047].forEach((n, i) => tone(n, n, 1 + 0.09 * i, 0.48, 'triangle'))
     return
   }
-  const numbers = name === 'Six Seven'
   tone(100, 1200, 0, 0.74, 'triangle')
-  if (numbers) for (let i = 0; i < 3; i++) tone(500 + i * 120, 170, 0.27 * i, 0.23)
   tone(190, 26, 0.84, 0.65, 'sawtooth')
   tone(95, 25, 0.85, 1)
 }

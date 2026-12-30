@@ -32,7 +32,6 @@ async function prepareModel({ task, name, checksum }, path) {
 }
 
 await prepareModel(models.hand, visionPaths.hand)
-await prepareModel(models.pose, visionPaths.pose)
 
 // Ship dependency notices alongside the browser bundle.
 for (const pkg of [

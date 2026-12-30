@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Sign } from '../shared'
-import type { Body, Point } from '../src/vision/evidence'
+import type { Point } from '../src/vision/evidence'
 import { TemporalGate } from '../src/vision/gate'
-import { arms, jointed, type Shape } from './hand'
+import { jointed, type Shape } from './hand'
 
 // Seeded movement that is not meant as a sign, played through the real gate.
 // The shapes, speeds and noise are estimates, not recordings. Rates compare
@@ -45,7 +45,7 @@ function random(seed: number) {
   return { next, between, normal, drift }
 }
 type Random = ReturnType<typeof random>
-type Scene = (t: number) => { hands: Shape[]; body?: Body; held?: Sign }
+type Scene = (t: number) => { hands: Shape[]; held?: Sign }
 
 const straight = [0, 0, 0, 0]
 const folded = [1, 1, 1, 1]
@@ -155,12 +155,6 @@ function scratching(r: Random): Scene {
   }
 }
 
-/** Six Seven prompt with hands lost: only the pose model's wrists are seen. */
-function wristsOnly(r: Random): Scene {
-  const [left, right] = [r.drift(0.3, 1), r.drift(0.3, 1)]
-  return (t) => ({ hands: [], body: arms(0.55 + 0.06 * left(t), 0.55 + 0.06 * right(t)) })
-}
-
 /** Noise shared by near misses and true signs. Video landmarks are smoothed, so
  * most error wanders slowly (2% of palm size) with 1% fresh jitter per frame.
  * Depth is twice as noisy. 4% of hands are lost, plus gaps of up to 200 ms.
@@ -175,7 +169,7 @@ function play(make: (r: Random) => Scene, hz: number, seed: number, duration = s
   const error = Array.from({ length: 126 }, () => 0.02 * r.normal())
   let lostUntil = 0
   for (let ms = 0; ms < duration * 1000; ms += (1000 / hz) * r.between(0.9, 1.1)) {
-    const { hands, body, held } = scene(ms / 1000)
+    const { hands, held } = scene(ms / 1000)
     if (r.next() < 0.1 / hz) lostUntil = ms + r.between(50, 200)
     const keep = Math.exp(-1 / hz / 0.3)
     for (let i = 0; i < error.length; i++)
@@ -189,16 +183,9 @@ function play(make: (r: Random) => Scene, hz: number, seed: number, duration = s
       })
     const seen = hands.flatMap((h, i) => {
       if (h.x <= 0 || h.x >= 1 || ms < lostUntil || r.next() < 0.04) return []
-      const { image, world } = jointed(h, aspect)
-      return [{ image: noisy(image, i, h.size), world: noisy(world, i, 0.1) }]
+      return [noisy(jointed(h, aspect), i, h.size)]
     })
-    const frame = gate.update(
-      seen.map((h) => h.image),
-      ms,
-      aspect,
-      seen.map((h) => h.world),
-      body?.map((p) => ({ ...p, y: p.y + 0.005 * r.normal() })),
-    )
+    const frame = gate.update(seen, ms, aspect)
     if (frame.activated) hits.push({ sign: frame.activated, at: ms, held })
   }
   return hits
@@ -221,6 +208,7 @@ const quiet: Record<string, (r: Random) => Scene> = {
   'relaxed hand sweeping past': sweep(relaxed),
   'clipped open hand': clipped,
   'two resting hands': two(relaxed, 0.004, 0.2, 0.4),
+  'typing with two hands': two([0.45, 0.45, 0.45, 0.45], 0.012, 2, 4),
 }
 
 // These do trigger. Each number is the most false activations per minute
@@ -231,11 +219,6 @@ const known: Record<string, { make: (r: Random) => Scene; most: [number, number]
   // Quiet in the short run. An hour of simulation finds a few hits.
   'relaxed hand': { make: one(relaxed, 0.1), most: [1, 1] },
   'half-curled hand': { make: one([0.5, 0.5, 0.5, 0.5], 0.1), most: [1, 1] },
-  'typing with two hands': {
-    make: two([0.45, 0.45, 0.45, 0.45], 0.012, 2, 4),
-    most: [1, 1],
-    sign: '67',
-  },
   // The gate has no motion check for a single hand, so an open hand that
   // stays in view for 200 ms counts as a palm even while it crosses the image.
   'open hand sweeping past': { make: sweep(straight), most: [35, 32], sign: 'palm' },
@@ -245,12 +228,6 @@ const known: Record<string, { make: (r: Random) => Scene; most: [number, number]
   // and a fist need not be tight.
   'loose, nearly open hand': { make: one([0.2, 0.26, 0.3, 0.36], 0.1), most: [32, 30] },
   'loosely closed hand': { make: one([0.62, 0.66, 0.7, 0.72], 0.1), most: [46, 44] },
-  // Independent hands sometimes move in opposite directions twice in a row,
-  // which is exactly the evidence that Six Seven looks for.
-  'talking, small gestures': { make: two(relaxed, 0.03, 0.3, 1), most: [1, 1], sign: '67' },
-  'talking, large gestures': { make: two(relaxed, 0.08, 0.3, 1), most: [16, 14], sign: '67' },
-  // The app only uses these wrists during a Six Seven prompt.
-  'talking, wrists only': { make: wristsOnly, most: [14, 12], sign: '67' },
   // Fingers bent towards the face occasionally pass for peace.
   'scratching face': { make: scratching, most: [1, 2] },
 }
@@ -283,25 +260,12 @@ const signs: Record<Sign, (r: Random) => Scene> = {
   palm: one(straight),
   peace: one([0, 0, 1, 1]),
   fist: one(folded),
-  '67': (r) => {
-    const [left, right] = [0.3, 0.7].map((x) => posed(r, relaxed, x, 0.55, 0.06, 0.17))
-    return (t) => {
-      const d = 0.08 * Math.cos((2 * Math.PI * t) / 0.8)
-      const [a, b] = [left(t), right(t)]
-      return {
-        hands: [
-          { ...a, y: a.y + d },
-          { ...b, y: b.y - d },
-        ],
-      }
-    }
-  },
 }
 for (const [sign, make] of Object.entries(signs))
   test('true sign still activates with the same noise: ' + sign, (t) => {
     for (const hz of [20, 10]) {
       const tries = 100
-      const length = sign === '67' ? 2 : 0.8
+      const length = 0.8
       let found = 0
       for (let seed = 1; seed <= tries; seed++) {
         const hits = play(make, hz, seed, length)

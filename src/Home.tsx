@@ -166,21 +166,18 @@ export function Tutorial() {
       <ol>
         <li>Allow your webcam, show a palm and share your private link.</li>
         <li>Ready up. Hold each sign in order with one hand. First to finish lands the hit.</li>
-        <li>
-          For Six Seven, face your palms up and swap their heights twice. First to zero HP loses!
-        </li>
+        <li>Each hit takes 34 HP. First to zero loses!</li>
       </ol>
     </>
   )
 }
 
 // Spectator-only example. No room, camera or sign input.
-const reel = [...cutaways, 'Six Seven', 'Aura Overload'] as const
+const reel = [...cutaways, 'Aura Overload'] as const
 const examples: Sign[][] = [
   ['palm', 'fist', 'peace'],
   ['peace', 'palm', 'fist'],
   ['fist', 'peace', 'palm'],
-  ['fist', '67'],
   ['palm', 'fist', 'peace', 'palm'],
 ]
 
@@ -198,7 +195,7 @@ export function Demo() {
     if (!hit) chime(step)
     const id = setTimeout(
       () => (hit ? show((scene + 1) % reel.length) : setStep(step + 1)),
-      hit ? 2500 : combo[step] === '67' ? 1200 : 520,
+      hit ? 2500 : 520,
     )
     return () => clearTimeout(id)
   }, [step, scene, hit, combo])
@@ -215,14 +212,7 @@ export function Demo() {
       <div className="mini reel">
         <img className={hit && reverse ? 'hitstop' : ''} src="/ember.webp" alt="" />
         <img className={hit && !reverse ? 'hitstop' : ''} src="/frost.webp" alt="" />
-        {hit && (
-          <Attack
-            damage={reel[scene] === 'Six Seven' ? 50 : 34}
-            name={reel[scene]}
-            reverse={reverse}
-            ko={false}
-          />
-        )}
+        {hit && <Attack damage={34} name={reel[scene]} reverse={reverse} ko={false} />}
       </div>
       <Sequence combo={combo} index={step} />
       <p>

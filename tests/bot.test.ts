@@ -76,14 +76,13 @@ test('the bot signs one at a time at its level and accepts a mode change', async
   assert.deepEqual([...seen], [0, 1, 2])
   const took = Date.now() - before
   assert.ok(took >= 300 + 3 * 2400 * 0.8 && took <= 300 + 3 * 2400 * 1.2 + 200, String(took))
-  for (const random of [() => 0, () => 1])
-    for (const sign of ['palm', '67'] as const) {
-      const times = levels.map((level) => thinking(level, sign, random))
-      assert.deepEqual(
-        times,
-        [...times].sort((a, b) => b - a),
-      )
-    }
+  for (const random of [() => 0, () => 1]) {
+    const times = levels.map((level) => thinking(level, random))
+    assert.deepEqual(
+      times,
+      [...times].sort((a, b) => b - a),
+    )
+  }
 })
 
 test('a pause stops the bot for any length of time and restarts the turn', async (t) => {

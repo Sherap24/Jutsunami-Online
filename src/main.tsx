@@ -19,7 +19,7 @@ import {
   CircleHelp,
   VideoOff,
 } from 'lucide-react'
-import { type Sign, signs, alternative } from '../shared'
+import { type Sign, signs } from '../shared'
 import { Home, Tutorial, Demo } from './Home'
 import { DrillTabs, type Drill } from './DrillTabs'
 import { Trial, useTrial } from './Trial'
@@ -47,11 +47,10 @@ const sim = import.meta.env.DEV && sessionStorage.getItem('sim') === '1'
 const drills: Sign[][] = [
   ['palm', 'fist', 'peace'],
   ['peace', 'palm', 'fist'],
-  ['palm', '67'],
+  ['fist', 'palm', 'peace', 'fist'],
   ['fist', 'peace', 'palm', 'fist'],
-  ['peace', '67'],
+  ['peace', 'fist', 'palm', 'peace'],
 ]
-const sixOnly: Sign[] = ['67']
 type Mode = 'home' | 'setup' | 'online' | 'practice'
 const media = matchMedia('(prefers-reduced-motion: reduce)')
 
@@ -168,13 +167,11 @@ function App() {
   const [learned, setLearned] = useState<Sign[]>([])
   const [round, setRound] = useState(0)
   const [index, setIndex] = useState(0)
-  const [alt, setAlt] = useState(0)
   const [drill, setDrill] = useState<Drill>('combos')
-  const drill67 = solo && drill === '67'
   const rasengan = mode === 'practice' && drill === 'rasengan'
   const onTrial = mode === 'practice' && drill === 'trial'
   const trial = useTrial(onTrial, camera !== 'ready' ? 'camera' : modal ? 'menu' : undefined)
-  const combo: Sign[] = drill67 ? sixOnly : drills[round % drills.length]
+  const combo: Sign[] = drills[round % drills.length]
   const tracking = useRef<Tracking>('hands')
   const outlined = useRef(outline)
   outlined.current = outline && !rasengan
@@ -243,14 +240,7 @@ function App() {
     } else if (onTrial) {
       trial.play(sign)
     } else if (mode === 'practice') {
-      const fallback = combo[index] === '67' && sign === alternative[alt]
-      if (fallback && alt + 1 < alternative.length) {
-        setAlt(alt + 1)
-        chime(alt + 1)
-      } else if (sign === combo[index] || fallback) {
-        setAlt(0)
-        setIndex(index + 1)
-      }
+      if (sign === combo[index]) setIndex(index + 1)
     } else if (inRoom) duel.current?.play(sign)
   }
   useEffect(() => {
@@ -327,7 +317,6 @@ function App() {
     setCamera(sim ? 'ready' : 'off')
     setLesson('palm')
     setDrill('combos')
-    setAlt(0)
     setRound(0)
     setIndex(0)
     history.replaceState(null, '', '/')
@@ -367,17 +356,7 @@ function App() {
       : match?.phase === 'battle'
         ? match.sequence[match.players[seat]!.progress]
         : undefined
-  const guide = expected === '67' || (setup && lesson === '67' && calibrated)
-  tracking.current = rasengan
-    ? 'palm'
-    : guide
-      ? 'motion'
-      : (setup && lesson === '67') ||
-          onTrial ||
-          (mode === 'practice' && combo.includes('67')) ||
-          match?.sequence.includes('67')
-        ? 'warm'
-        : 'hands'
+  tracking.current = rasengan ? 'palm' : 'hands'
   // Camera feedback must not give away a sign the player has to remember.
   const recall = match?.mode === 'memory' && match.phase === 'battle'
   const sharing = connection.video !== 'off'
@@ -394,11 +373,9 @@ function App() {
     ? frame?.candidate === expected
       ? frame?.hint
       : 'What comes next?'
-    : guide && frame && frame.hands === 1 && !frame.candidate
-      ? 'Show both hands, palms up'
-      : expected && frame?.candidate && expected !== frame.candidate && expected !== '67'
-        ? 'Try ' + labels[expected].toLowerCase() + ' next'
-        : frame?.hint
+    : expected && frame?.candidate && expected !== frame.candidate
+      ? 'Try ' + labels[expected].toLowerCase() + ' next'
+      : frame?.hint
   const hint = trouble ?? signHint
   const call: Call = {
     status: connection.video,
@@ -528,23 +505,14 @@ function App() {
                 {!recall && (
                   <Hand sign={match?.sequence[match.players[seat]?.progress ?? 0] ?? lesson} />
                 )}
-                <small>Dev input • 1 2 3 4</small>
+                <small>Dev input • 1 2 3</small>
               </div>
             )}
             {camera === 'ready' && !sim && (
               <div className="track" data-testid="tracking">
                 <i />
-                {frame?.wrists ? 'Wrist tracking' : (frame?.hands ?? 0) + ' hands'} •{' '}
+                {frame?.hands ?? 0} hands •{' '}
                 {frame?.candidate ? labels[frame.candidate] : 'Scanning'}
-              </div>
-            )}
-            {guide && !recall && camera === 'ready' && (
-              <div className="beats" aria-label="Six Seven motion">
-                <b className={frame?.progress && frame.candidate === '67' ? 'lit' : ''}>Start</b>
-                <b className={frame?.candidate === '67' && frame.progress >= 2 / 3 ? 'lit' : ''}>
-                  Swap
-                </b>
-                <b className={frame?.activated === '67' ? 'lit' : ''}>Back</b>
               </div>
             )}
             {frame && <div className="scan" style={{ width: frame.progress * 100 + '%' }} />}
@@ -611,11 +579,7 @@ function App() {
                   type="button"
                   className={s === lesson ? 'chosen' : ''}
                   aria-pressed={s === lesson}
-                  onClick={() => {
-                    setLesson(s)
-                    if (!drill67 && drill !== 'combos') return
-                    setDrill(s === '67' ? '67' : 'combos')
-                  }}
+                  onClick={() => setLesson(s)}
                 >
                   <Hand sign={s} />
                   {labels[s]}
@@ -651,7 +615,6 @@ function App() {
               {solo
                 ? {
                     combos: 'Start practice',
-                    67: 'Practice Six Seven',
                     rasengan: 'Start Rasengan',
                     trial: 'Open time trial',
                   }[drill]
@@ -672,13 +635,10 @@ function App() {
               choose={(next) => {
                 setDrill(next)
                 setIndex(0)
-                setAlt(0)
                 setRound(0)
               }}
             />
-            {(drill === 'combos' || drill === '67') && (
-              <Practice combo={combo} index={index} round={round + 1} alt={alt} drill67={drill67} />
-            )}
+            {drill === 'combos' && <Practice combo={combo} index={index} round={round + 1} />}
             {drill === 'rasengan' && (
               <Rasengan
                 frame={frame}

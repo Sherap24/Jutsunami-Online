@@ -26,7 +26,7 @@ Use the project profiles below, or pass their instructions directly when the cli
 
 - Run commands from the root. Use Node 24, npm ci, npm test and npm run e2e. Run npm run build:site separately for the Worker. See [the handoff](docs/NEXT_SESSION.md).
 - Never upload or commit frames, raw landmarks, camera recordings, private seat tokens, credentials, downloaded models, or generated build files.
-- Keep temporal gates, unknown outcomes, and cooldowns separate from landmark evidence. Preserve both the wrist fallback and one-handed option. Synthetic traces cannot establish webcam accuracy.
+- Keep temporal gates, unknown outcomes, and cooldowns separate from landmark evidence. Every sign must work with one hand. Synthetic traces cannot establish webcam accuracy.
 - Keep damage, turn order and deadlines server-authoritative. Test both the WebSocket and HTTP room paths when rules change.
 - Use original characters and effects. Preserve mute, reduced motion and visible feedback.
 - Record verified milestones in docs/SPRINT_PROGRESS.md and keep docs/NEXT_SESSION.md current. Keep the original desktop repository and the live Sites deployment separate from GitHub development.

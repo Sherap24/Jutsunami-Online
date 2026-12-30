@@ -136,6 +136,6 @@ test('a two-minute session stays within its request budget', async () => {
     }
     await world.advance(20_000)
     assert.equal(guest.match!.phase, 'results')
-    assert.ok(count(world) < 190, count(world) + ' requests')
+    assert.ok(count(world) < 200, count(world) + ' requests')
   })
 })

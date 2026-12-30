@@ -148,7 +148,7 @@ async function run() {
     const attack = await settled('attack')
     if (round === 1) winner = attack.winner
     check((winner === 0 || winner === 1) && attack.winner === winner, 'invalid winner')
-    const damage = Math.min(remaining, state.attack === 'Six Seven' ? 50 : 34)
+    const damage = Math.min(remaining, 34)
     remaining -= damage
     check(attack.turn === state.turn && attack.damage === damage, 'unexpected damage')
     check(
