@@ -1,8 +1,21 @@
 import { Rooms, silent, type Peer, type Room } from '../server/rooms'
 import { maxMessage, type ServerEvent } from '../shared'
+import { block } from './allowance'
 
 export const lightPing = '{"type":"ping"}'
 export const lightPong = '{"type":"pong"}'
+
+export const networkLimit = {
+  type: 'error',
+  message: 'This network has used up its friend duels for today.',
+  limit: true,
+} satisfies ServerEvent
+
+// Both players see this, and only one network has run out.
+const roomLimit = {
+  ...networkLimit,
+  message: 'This room has used up its friend duels for today.',
+} satisfies ServerEvent
 
 // The parts of a Durable Object this uses, so tests can run it on a fake clock.
 export interface Socket {
@@ -25,12 +38,21 @@ export interface Context {
 export type Attachment = {
   code: string
   create: boolean
+  payer?: string // whose allowance a new room uses
   seat?: number
+  video?: boolean
   turn?: string
   progress?: number
   alt?: number
 }
-type Saved = { room: Room; alarm?: number }
+type Saved = { room: Room; alarm?: number; payer?: string; spent?: number; granted?: number }
+
+// A player may send 30 messages at once, then 3 a second. Real play needs far fewer.
+const burst = 30
+const perSecond = 3
+// These save the room, so they cost more. Surplus ones are ignored.
+const settings = ['ready', 'rematch', 'mode']
+const settingCost = 3
 
 // Optional secrets. Without them, video works only where players can connect directly.
 export type Relay = { RELAY_URLS?: string; RELAY_USERNAME?: string; RELAY_PASSWORD?: string }
@@ -52,24 +74,32 @@ export function relayServers({ RELAY_URLS, RELAY_USERNAME, RELAY_PASSWORD }: Rel
 export class RoomHost {
   private rooms?: Rooms
   private peers = new Map<Socket, Peer>()
-  private heard = new Map<Socket, { at: number; window: number; count: number }>()
+  private heard = new Map<Socket, { at: number; left: number }>()
   private savedKey = ''
   private alarmAt?: number
+  private payer?: string
+  private spent = 0
+  private granted = block
+  private asking = false
 
   constructor(
     private ctx: Context,
     now: number,
+    /** Ask for another block of the payer's allowance. */
+    private more: (payer: string) => Promise<boolean> = async () => true,
   ) {
     const text = ctx.storage.kv.get<string>('room')
     if (!text) return
-    const { room, alarm } = JSON.parse(text) as Saved
+    const { room, alarm, payer, spent = 0, granted = block } = JSON.parse(text) as Saved
     this.alarmAt = alarm
+    Object.assign(this, { payer, spent, granted })
     const seated: (Peer | null)[] = [null, null]
     for (const socket of ctx.getWebSockets()) {
       const at = socket.deserializeAttachment()
       if (at?.seat === undefined) continue
       seated[at.seat] = this.peer(socket)
       const player = room.state.players[at.seat]
+      if (player) player.video = at.video ?? false
       // Signs made since the last save are kept on the socket.
       if (player && at.turn && at.turn === room.state.turn && room.state.phase === 'battle') {
         player.progress = at.progress ?? 0
@@ -88,6 +118,10 @@ export class RoomHost {
     return !room ? 'missing' : room.sessions[1] ? 'full' : 'open'
   }
 
+  /** Whose allowance this room uses. */
+  get account() {
+    return this.payer ?? null
+  }
   videoSeat(token: unknown) {
     return this.rooms?.videoSeat(token) ?? null
   }
@@ -96,11 +130,11 @@ export class RoomHost {
   }
 
   message(socket: Socket, data: unknown, now: number) {
-    const heard = this.heard.get(socket) ?? { at: now, window: now, count: 0 }
+    const heard = this.heard.get(socket) ?? { at: now, left: burst }
     this.heard.set(socket, heard)
+    heard.left = Math.min(burst, heard.left + ((now - heard.at) / 1000) * perSecond) - 1
     heard.at = now
-    if (now - heard.window >= 1000) Object.assign(heard, { window: now, count: 0 })
-    if (typeof data !== 'string' || data.length > maxMessage || ++heard.count > 30)
+    if (typeof data !== 'string' || data.length > maxMessage || heard.left < 0)
       return this.drop(socket, now, 1008)
     let event: Record<string, unknown>
     try {
@@ -111,7 +145,15 @@ export class RoomHost {
     const attached = socket.deserializeAttachment()
     if (!attached) return
     // Only a socket that the Worker opened for a new code may create its room.
-    if (event?.type === 'create' && (!attached.create || this.rooms?.only)) return
+    if (event?.type === 'create') {
+      if (!attached.create || this.rooms?.only) return
+      this.payer = attached.payer
+    }
+    if (settings.includes(event?.type as string)) {
+      if (heard.left < settingCost) return
+      heard.left -= settingCost
+    }
+    this.spent += 1 / 5
     this.rooms ??= new Rooms(100, 10, attached.code)
     this.dropSilent(socket, now)
     this.rooms.receive(this.peer(socket), event, now)
@@ -174,10 +216,11 @@ export class RoomHost {
     socket.serializeAttachment({ code, create: false, seat })
   }
 
-  // The free plan limits storage writes most, so signs and idle time alone do not save.
+  // The free plan limits storage writes most, so signs, video consent and idle time
+  // alone do not save. The first two are kept on the sockets.
   private key(room: Room) {
     return JSON.stringify(room, (name, value) =>
-      ['progress', 'alt', 'idleUntil', 'peer'].includes(name) ? undefined : value,
+      ['progress', 'alt', 'video', 'idleUntil', 'peer'].includes(name) ? undefined : value,
     )
   }
 
@@ -195,22 +238,68 @@ export class RoomHost {
     const moved = this.alarmAt === undefined || deadline < this.alarmAt
     if (moved) {
       this.alarmAt = deadline
+      this.spent++
       void this.ctx.storage.setAlarm(deadline)
     }
     const key = this.key(room)
     if (moved || key !== this.savedKey) {
       this.savedKey = key
-      this.ctx.storage.kv.put('room', JSON.stringify({ room, alarm: this.alarmAt } satisfies Saved))
+      this.save(room)
     }
-    if (room.state.phase !== 'battle') return
+    if (!this.afford()) return
+    const battle = room.state.phase === 'battle'
     for (const socket of this.ctx.getWebSockets()) {
       const attached = socket.deserializeAttachment()
       const player = attached?.seat === undefined ? null : room.state.players[attached.seat]
       if (!attached || !player) continue
-      const { progress, alt } = player
-      const { turn } = room.state
-      if (attached.turn !== turn || attached.progress !== progress || attached.alt !== alt)
-        socket.serializeAttachment({ ...attached, turn, progress, alt })
+      const { video = false } = player
+      const { turn, progress, alt } = battle ? { ...player, turn: room.state.turn } : attached
+      if (
+        (attached.video ?? false) !== video ||
+        attached.turn !== turn ||
+        attached.progress !== progress ||
+        attached.alt !== alt
+      )
+        socket.serializeAttachment({ ...attached, video, turn, progress, alt })
     }
+  }
+
+  private save(room: Room) {
+    this.spent++
+    const { alarmAt: alarm, payer, spent, granted } = this
+    const saved: Saved = { room, alarm, payer, spent, granted }
+    this.ctx.storage.kv.put('room', JSON.stringify(saved))
+  }
+
+  /** Ask for more allowance in good time. Without it, the room closes. */
+  private afford() {
+    const { payer } = this
+    // Rooms saved by an older release have no payer.
+    if (!payer) return true
+    if (this.spent > this.granted - 20 && !this.asking) {
+      this.asking = true
+      this.more(payer)
+        .then((granted) => {
+          if (!granted) return
+          this.granted += block
+          // Otherwise a room that sleeps now would forget the block and take another.
+          if (this.rooms?.only) this.save(this.rooms.only)
+        })
+        .catch(() => {})
+        .finally(() => (this.asking = false))
+    }
+    // Asking takes a moment, so allow a little debt.
+    if (this.spent < this.granted + 20) return true
+    this.rooms = undefined
+    this.commit()
+    for (const socket of this.ctx.getWebSockets()) {
+      try {
+        socket.send(JSON.stringify(roomLimit))
+      } catch {
+        // Already closing.
+      }
+      socket.close(1013)
+    }
+    return false
   }
 }

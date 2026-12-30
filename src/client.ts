@@ -1,6 +1,7 @@
 import { advanceSign, signIndex } from '../shared'
 import { HttpTransport } from './http'
 import { BotTransport, type Level } from './bot'
+import { askRoom, refusal, untilReset } from './limit'
 import { LiveVideo, type Rival, type VideoStatus } from './video'
 import type { ClientEvent, ServerEvent, Seat, Match, Sign } from '../shared'
 
@@ -13,6 +14,7 @@ export type Connection = {
   offset: number
   rtt: number
   error?: string
+  limit?: boolean // the day's free allowance is gone
   video: VideoStatus
   rival?: Rival
 }
@@ -107,8 +109,19 @@ export class Duel {
         return
       }
       this.publish({ status: 'Reconnecting…' })
+      if (this.attempts === 3) void this.explain()
       this.retry = window.setTimeout(() => this.connect(), Math.min(500 * this.attempts, 3000))
     }
+  }
+  /** A browser hides why a socket was refused, so ask over HTTP. */
+  private async explain() {
+    const room = 'room' in this.hello ? this.hello.room : 'AAAAAAAAAA'
+    const reason = await askRoom(room)
+      .then(refusal)
+      .catch(() => undefined)
+    if (!reason?.limit || this.stopped || !this.attempts) return
+    this.publish({ error: reason.message, limit: true })
+    this.stop(false)
   }
   private receive(event: ServerEvent) {
     if (this.stopped) return
@@ -141,7 +154,11 @@ export class Duel {
         this.video.signal(event.data)
         break
       case 'error':
-        this.publish({ error: event.message })
+        this.publish(
+          event.limit
+            ? { error: untilReset(event.message), limit: true }
+            : { error: event.message },
+        )
         this.stop(false)
     }
   }

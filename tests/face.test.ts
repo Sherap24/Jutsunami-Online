@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { FaceHost, grantLease, lease, leasesPerDay, type Seated } from '../cloudflare/face'
+import { FaceHost, type Seated } from '../cloudflare/face'
+import { lease } from '../cloudflare/allowance'
 
 class Wire {
   seated: Seated | null = null
@@ -68,6 +69,9 @@ test('large, fast or unexpected messages close the route', async () => {
   const fast = await join('host')
   for (let i = 0; i < 21; i++) await host.message(fast, picture(), 0)
   assert.equal(fast.code, 1008)
+  const empty = await join('host')
+  await host.message(empty, picture(0), 5000)
+  assert.equal(empty.code, 1008)
   const text = await join('host')
   await host.message(text, 'hello', 5000)
   assert.equal(text.code, 1008)
@@ -89,18 +93,4 @@ test('a lease ends by time or by pictures, and a refusal closes both players', a
   assert.equal(a.code, undefined)
   await host.message(a, picture(), lease.ms * 2 - 1)
   assert.deepEqual([a.code, b.code], [1013, 1013])
-})
-
-test('a day of leases leaves over half of the free allowance for the game', () => {
-  const store = new Map<string, unknown>()
-  const kv = {
-    get: <T>(key: string) => store.get(key) as T | undefined,
-    put: (key: string, value: unknown) => void store.set(key, value),
-  }
-  const midnight = 86_400_000 * 20_000
-  for (let i = 0; i < leasesPerDay; i++) assert.equal(grantLease(kv, midnight + i), true)
-  assert.equal(grantLease(kv, midnight + 86_399_999), false)
-  assert.equal(grantLease(kv, midnight + 86_400_000), true)
-  assert.ok(leasesPerDay * (lease.pictures / 20 + 2) < 50_000)
-  assert.ok(((leasesPerDay * lease.ms) / 1000) * 0.128 < 6500)
 })

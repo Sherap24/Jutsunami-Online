@@ -57,7 +57,7 @@ export type ClientEvent =
 export type ServerEvent =
   | { type: 'welcome'; room: string; seat: Seat; token: string }
   | { type: 'state'; state: Match; now: number }
-  | { type: 'error'; message: string }
+  | { type: 'error'; message: string; limit?: true } // limit: closed until 00:00 UTC
   | { type: 'signal'; data: Signal }
   | { type: 'pong'; at: number; now: number }
   | { type: 'pong'; at?: undefined }

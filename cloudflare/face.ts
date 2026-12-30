@@ -1,16 +1,13 @@
+import { lease } from './allowance'
 import type { Socket as RoomSocket } from './room'
 
 /**
  * Backup route for live video, used when two networks block a direct call.
  * Pictures pass through this object and are never stored.
- *
- * The free plan allows 100,000 requests and 13,000 GB-seconds a day, shared with
- * the game. 20 pictures count as one request. A lease below costs about 100
- * requests and 15 GB-seconds, so a full day of leases uses less than half of both.
+ * Leases from the day's allowance limit how many can.
  */
-export const lease = { ms: 120_000, pictures: 2000 }
-export const leasesPerDay = 400
-const leasesPerRoom = 15
+// Every message starts with two counters.
+const minMessage = 2
 const maxPicture = 16 * 1024
 const maxPerSecond = 20
 
@@ -24,7 +21,6 @@ export type Socket = Pick<RoomSocket, 'close'> & {
 export class FaceHost {
   private left = 0
   private until = 0
-  private leases = 0
   private asking?: Promise<boolean>
   private windows = new Map<Socket, { at: number; count: number }>()
 
@@ -37,7 +33,12 @@ export class FaceHost {
   async message(socket: Socket, data: unknown, now: number) {
     const seat = socket.deserializeAttachment()?.seat
     if (seat === undefined) return this.enter(socket, data)
-    if (!(data instanceof ArrayBuffer) || data.byteLength > maxPicture || !this.paced(socket, now))
+    if (
+      !(data instanceof ArrayBuffer) ||
+      data.byteLength < minMessage ||
+      data.byteLength > maxPicture ||
+      !this.paced(socket, now)
+    )
       return this.drop(socket)
     if (this.left <= 0 || now >= this.until) {
       this.asking ??= this.renew(now).finally(() => (this.asking = undefined))
@@ -69,8 +70,7 @@ export class FaceHost {
     socket.send('ready')
   }
   private async renew(now: number) {
-    if (this.leases >= leasesPerRoom || !(await this.grant())) return false
-    this.leases++
+    if (!(await this.grant())) return false
     this.left = lease.pictures
     this.until = now + lease.ms
     return true
@@ -85,16 +85,4 @@ export class FaceHost {
     this.closed(socket)
     socket.close(1008)
   }
-}
-
-type Store = { get<T>(key: string): T | undefined; put(key: string, value: unknown): void }
-/** Hands out the day's leases for every room, so video cannot use up the game's allowance. */
-export function grantLease(store: Store, now: number) {
-  // The free allowance resets at 00:00 UTC.
-  const day = Math.floor(now / 86_400_000)
-  const saved = store.get<{ day: number; used: number }>('leases')
-  const used = saved?.day === day ? saved.used : 0
-  if (used >= leasesPerDay) return false
-  store.put('leases', { day, used: used + 1 })
-  return true
 }
