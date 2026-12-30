@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { arms, hand, upturned } from '../tests/hand'
+import { hand } from '../tests/hand'
 import { cutaways, signs, type Match, type Sign } from '../shared'
 
 const mobile = { width: 390, height: 844 }
@@ -88,7 +88,7 @@ test('two independent players resume, trade hits, agree on a KO and rematch', as
   await capture(guest, 'battle-mobile')
 
   // Follow only the visible prompts. No mocked sockets, timers, HP, or match state.
-  const keys = { palm: '1', fist: '2', peace: '3', '67': '4' }
+  const keys = { palm: '1', fist: '2', peace: '3' }
   async function hit(attacker: Page, steps: number) {
     // Only the current sign is in the page. The next one appears after it lands.
     for (const page of [host, guest]) {
@@ -125,9 +125,9 @@ test('two independent players resume, trade hits, agree on a KO and rematch', as
   await attackFrame(guest, 'reply-mobile', 1500)
   await health(66, 66)
   await phase('battle')
-  expect(await hit(host, 2)).toBe('Six Seven')
-  await attackFrame(host, 'six-seven', 560)
-  await health(66, 16)
+  const third = await hit(host, 4)
+  expect([opener, reply, third].sort()).toEqual([...cutaways].sort())
+  await health(66, 32)
   await phase('battle')
   expect(await hit(host, 4)).toBe('Aura Overload')
   await attackFrame(host, 'aura', 1190)
@@ -177,7 +177,7 @@ test('synthetic palm landmarks unlock setup and invalid room releases camera', a
     { type: 'join', room: 'NOTAROOM', name: 'Tester', token: expect.any(String) },
   ])
 })
-test('practice, accessibility controls, and one-handed Six Seven', async ({ page }) => {
+test('practice, tabs and accessibility controls', async ({ page }) => {
   await page.goto('/?sim=1')
   await button(page, /watch demo/i).click()
   await expect(page.locator('dialog .fx')).toBeVisible()
@@ -193,13 +193,10 @@ test('practice, accessibility controls, and one-handed Six Seven', async ({ page
   await button(page, /practice/i).click()
   await button(page, /start practice/i).click()
   await capture(page, 'practice')
-  await button(page, /^six seven$/i).click()
-  await expect(page.getByTestId('prompt')).toHaveAttribute('data-sign', '67')
-  await page.keyboard.press('4')
-  await expect(page.getByText('Nailed it!')).toBeVisible()
-  await expect(page.getByTestId('prompt')).toHaveAttribute('data-sign', '67')
+  await expect(page.locator('body')).not.toContainText(/six seven/i)
+  await button(page, /^rasengan$/i).click()
   await button(page, /^combos$/i).click()
-  for (const combo of ['123', '312', '1323']) {
+  for (const combo of ['123', '312', '2132']) {
     for (const key of combo) await page.keyboard.press(key)
     await expect(page.getByText('Nailed it!')).toBeVisible()
     await expect(page.getByText('Nailed it!')).toBeHidden()
@@ -280,13 +277,8 @@ async function syntheticHands(page: Page) {
       contentType: 'application/javascript',
       body: `let landmarks=[${JSON.stringify(hand())}];
           const poses=new BroadcastChannel('fixtures')
-          let body=[]
-          poses.onmessage=e=>{
-            landmarks=Array.isArray(e.data)?e.data:[]
-            body=e.data.arms?[e.data.arms]:[]
-          }
+          poses.onmessage=e=>{landmarks=e.data}
           export const FilesetResolver={forVisionTasks:()=>({})};
-          export const PoseLandmarker={createFromOptions:async()=>({detectForVideo:()=>({landmarks:body})})};
           export const HandLandmarker={createFromOptions:async()=>({
             detectForVideo:()=>({landmarks})
           })}`,
@@ -308,10 +300,7 @@ async function attackFrame(page: Page, name: string, time: number) {
   await capture(page, name)
 }
 
-test('synthetic landmarks drive both workers through a full duel, including the two-hand KO', async ({
-  page,
-  browser,
-}) => {
+test('synthetic landmarks drive both workers through a full duel', async ({ page, browser }) => {
   const rival = await browser.newPage()
   const frames: string[] = []
   page.on('websocket', (socket) => {
@@ -342,15 +331,7 @@ test('synthetic landmarks drive both workers through a full duel, including the 
     const steps = await page.locator('.sequence > div').count()
     for (let step = 0; step < steps; step++) {
       const sign = await signAt(page, step)
-      if (sign === '67') {
-        const swap = (dy: number) =>
-          pose(page, upturned(0.26, 0.5 + dy), upturned(0.74, 0.5 - dy, -1))
-        await swap(0.14)
-        await expect(page.getByText('Swap heights', { exact: true })).toBeVisible()
-        await swap(-0.14)
-        await expect(page.getByText('Swap back!')).toBeVisible()
-        await swap(0.14)
-      } else await pose(page, hand(sign === 'palm' ? 4 : sign === 'peace' ? 2 : 0))
+      await pose(page, hand(sign === 'palm' ? 4 : sign === 'peace' ? 2 : 0))
     }
     await expect(page.locator('[data-phase=attack]')).toBeVisible()
     await pose(page)
@@ -358,7 +339,6 @@ test('synthetic landmarks drive both workers through a full duel, including the 
   for (const player of [page, rival])
     await expect(player.getByTestId('winner')).toContainText('Fox')
   const sent = frames.map((f) => JSON.parse(f)).filter((e) => e.type === 'sign')
-  expect(sent.at(-1).signs.at(-1)).toBe('67')
   for (const event of sent)
     expect(Object.keys(event).sort()).toEqual(['index', 'signs', 'turn', 'type'])
   await button(rival, /leave room/i).click()
@@ -369,78 +349,17 @@ test('synthetic landmarks drive both workers through a full duel, including the 
   await rival.close()
 })
 
-test('Six Seven drill completes from pose wrists after hand tracking is lost', async ({
-  page,
-  context,
-}) => {
-  await context.grantPermissions(['camera'])
-  await syntheticHands(page)
-  await page.goto('/')
-  await button(page, /^practice$/i).click()
-  await button(page, /enable camera/i).click()
-  await expect(page.getByText(/calibrated!/i)).toBeVisible()
-  await page
-    .locator('.lessons')
-    .getByRole('button', { name: /^six seven$/i })
-    .click()
-  await button(page, /practice six seven/i).click()
-  async function move(d: number) {
-    await page.evaluate(
-      (arms) => {
-        const channel = new BroadcastChannel('fixtures')
-        channel.postMessage({ arms })
-        channel.close()
-      },
-      arms(0.5 + d, 0.5 - d),
-    )
-  }
-  await move(0.036)
-  await expect(page.getByTestId('tracking')).toContainText('Wrist tracking')
-  await expect(page.getByText('Swap heights', { exact: true })).toBeVisible()
-  await move(-0.036)
-  await expect(page.getByText('Swap back!')).toBeVisible()
-  await move(0.036)
-  await expect(page.getByText('Nailed it!')).toBeVisible()
-})
-
-test('production worker runs both real models locally on a blank frame', async ({ page }) => {
-  const scripts: string[] = []
-  page.on('worker', (w) => scripts.push(w.url()))
+test('production worker runs the real model locally on a blank frame', async ({ page }) => {
+  const models: string[] = []
+  page.context().on('request', (r) => {
+    if (r.url().endsWith('.task')) models.push(new URL(r.url()).pathname)
+  })
   await page.context().grantPermissions(['camera'])
   await page.goto('http://127.0.0.1:4174/')
   await button(page, /^practice$/i).click()
   await button(page, /enable camera/i).click()
-  await expect(page.getByTestId('tracking')).toBeVisible({ timeout: 30000 })
-  // Use the same built worker in isolation to request motion mode without
-  // bypassing camera calibration in the app or faking landmark results.
-  await button(page, /back/i).click()
-  const workerURL = scripts.find((url) => url.includes('/assets/worker-'))
-  expect(workerURL).toBeDefined()
-  const result = await page.evaluate(async (url) => {
-    const worker = new Worker(url, { type: 'module' })
-    const canvas = document.createElement('canvas')
-    canvas.width = 640
-    canvas.height = 480
-    return new Promise<string>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        worker.terminate()
-        reject(Error('Wrist fallback failed to start'))
-      }, 30000)
-      worker.onerror = (e) => reject(Error(e.message))
-      worker.onmessage = async ({ data }) => {
-        if (data.error || data.frame?.activated) reject(Error('Unexpected result from blank frame'))
-        if (data.frame?.hint === 'Show shoulders, elbows and both hands') {
-          worker.terminate()
-          clearTimeout(timer)
-          resolve('both models ran')
-          return
-        }
-        const bitmap = await createImageBitmap(canvas)
-        worker.postMessage({ bitmap, at: performance.now(), tracking: 'motion' }, [bitmap])
-      }
-    })
-  }, workerURL!)
-  expect(result).toBe('both models ran')
+  await expect(page.getByTestId('tracking')).toContainText('0 hands', { timeout: 30000 })
+  expect(new Set(models).size).toBe(1)
 })
 
 test('held countdown sign registers once within 400 ms in rounds one and two', async ({

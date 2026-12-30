@@ -1,7 +1,6 @@
-import { Swaps } from './swap'
 import type { Sign } from '../../shared'
 import type { Light } from './help'
-import { evaluate, motionPalm, poseWrists, type Body, type Hand, type Pose } from './evidence'
+import { evaluate, type Hand } from './evidence'
 
 export type Frame = {
   hands: number
@@ -9,7 +8,6 @@ export type Frame = {
   activated: Sign | null
   progress: number
   hint: string
-  wrists?: boolean
   /** Unmirrored image position of the only usable hand. Size is the palm length
    * relative to the frame height. Present only for tracking 'palm'. */
   palm?: { x: number; y: number; size: number }
@@ -21,7 +19,7 @@ export type Frame = {
   error?: string
 }
 
-type Hold = { pose: Pose; since: number; lastMatch: number; count: number; missing: boolean }
+type Hold = { pose: Sign; since: number; lastMatch: number; count: number; missing: boolean }
 const holdProgress = (hold: Hold) =>
   Math.min(1, hold.count / 3, (hold.lastMatch - hold.since) / 200)
 
@@ -32,16 +30,8 @@ export class TemporalGate {
   private globalUntil = -Infinity
   private cooldown = new Map<Sign, number>()
   private hold?: Hold
-  private swaps = new Swaps()
 
-  update(
-    hands: Hand[],
-    at: number,
-    aspect = 1,
-    world: Hand[] = [],
-    body?: Body,
-    turn?: string,
-  ): Frame {
+  update(hands: Hand[], at: number, aspect = 1, turn?: string): Frame {
     const frame: Frame = {
       hands: hands.length,
       candidate: null,
@@ -56,48 +46,9 @@ export class TemporalGate {
       this.globalUntil = -Infinity
       this.cooldown.clear()
     }
-    if (newTurn || at - this.lastAt > 260) {
-      this.swaps.reset()
-      this.hold = undefined
-    }
+    if (newTurn || at - this.lastAt > 260) this.hold = undefined
     this.lastAt = at
     const single = hands.length === 1 ? evaluate(hands[0], aspect) : null
-    const palms = hands.map((hand, i) => motionPalm(hand, aspect, world[i]))
-    const closed = palms.some((p) => p && !p.open)
-    // A clearly held one-hand sign must still work as the accessible alternative.
-    const fromBody =
-      !closed && single?.pose !== 'peace' && single?.pose !== 'fist' && body && poseWrists(body)
-    const [left, right] = fromBody || palms
-    if (left && right) {
-      this.hold = undefined
-      if (closed || Math.abs(left.x - right.x) < 0.12) {
-        this.swaps.reset()
-        frame.hint = closed ? 'Open both hands, palms up' : 'Keep your hands apart'
-        return frame
-      }
-      frame.wrists = !!fromBody
-      frame.candidate = '67'
-      this.swaps.observe(left, right, at)
-      frame.progress = this.swaps.progress
-      if (frame.progress >= 1) {
-        this.activate(frame, '67', at)
-        this.swaps.reset()
-      } else
-        frame.hint =
-          frame.progress === 0
-            ? 'Palms up • Raise one, lower the other'
-            : frame.progress < 0.5
-              ? 'Swap heights'
-              : 'Swap back!'
-      return frame
-    }
-    if (!closed && this.swaps.missing(at)) {
-      frame.candidate = '67'
-      frame.progress = this.swaps.progress
-      frame.hint = 'Keep both hands in view'
-      return frame
-    }
-    if (closed) this.swaps.reset()
     // Only a reported absence gets grace. Do not count missing frames or
     // extend the deadline until the same hand sign is actually observed.
     if (this.hold && (this.hold.missing || hands.length === 0)) {
@@ -111,7 +62,7 @@ export class TemporalGate {
     }
     if (!single?.pose) {
       this.hold = undefined
-      if (hands.length === 2) frame.hint = 'Bring both hands into view'
+      if (hands.length === 2) frame.hint = 'Show one hand at a time'
       else if (single) frame.hint = 'Try a palm, fist or peace sign'
       return frame
     }
@@ -131,7 +82,6 @@ export class TemporalGate {
     frame.progress = holdProgress(this.hold)
     if (frame.progress === 1) {
       this.activate(frame, single.pose, at)
-      if (frame.activated === 'palm') this.swaps.calibrate(single.scale)
       if (frame.activated) this.hold = undefined
     }
     return frame

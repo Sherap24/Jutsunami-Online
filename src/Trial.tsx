@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { RotateCcw, Timer, X } from 'lucide-react'
 import type { Sign } from '../shared'
 import { chime, fanfare } from './audio'
-import { swapHint } from './Combat'
 import { Sequence, labels, tips } from './signs'
 import {
   advance,
@@ -10,9 +9,8 @@ import {
   chain,
   fastest,
   finish,
-  readBests,
-  routes,
-  saveBests,
+  readBest,
+  saveBest,
   seconds,
   splits,
   verdict,
@@ -36,7 +34,7 @@ const store = () => localStorage
 
 export function useTrial(active: boolean, blocked: 'camera' | 'menu' | undefined) {
   const [state, setState] = useState<State>({ phase: 'idle' })
-  const [bests, setBests] = useState(() => readBests(store))
+  const [best, setBest] = useState(() => readBest(store))
   const [saved, setSaved] = useState(true)
   // Camera frames arrive between renders, so the ref is the source of truth.
   const live = useRef(state)
@@ -75,10 +73,10 @@ export function useTrial(active: boolean, blocked: 'camera' | 'menu' | undefined
   }, [active])
   return {
     state,
-    bests,
+    best,
     saved,
     blocked,
-    expected: state.phase === 'running' ? chain[state.run.player.progress] : undefined,
+    expected: state.phase === 'running' ? chain[state.run.progress] : undefined,
     turn: () => (live.current.phase === 'running' ? live.current.run.turn : undefined),
     start() {
       clearTimeout(timer.current)
@@ -90,18 +88,17 @@ export function useTrial(active: boolean, blocked: 'camera' | 'menu' | undefined
       const { run } = live.current
       const next = advance(run, sign, performance.now())
       if (next === run) return
-      const known = fastest(bests, readBests(store))
+      const known = fastest(best, readBest(store))
       const result = finish(next, known)
       if (!result) {
-        chime(next.player.progress + (next.player.alt ?? 0))
+        chime(next.progress)
         return set({ phase: 'running', run: next })
       }
       set({ phase: 'done', result })
-      const updated = result.best ? { ...known, [result.route]: result.time } : known
-      setBests(updated)
+      setBest(result.best ? result.time : known)
       if (result.best) {
         fanfare(true)
-        setSaved(saveBests(store, updated))
+        setSaved(saveBest(store, result.time))
       } else chime(chain.length)
     },
   }
@@ -118,13 +115,13 @@ function Stopwatch({ start }: { start: number }) {
 }
 
 export function Trial({ trial }: { trial: ReturnType<typeof useTrial> }) {
-  const { state, bests } = trial
+  const { state, best } = trial
   const main = useRef<HTMLButtonElement>(null)
   const { phase } = state
   const run = phase === 'running' ? state.run : undefined
   const result = phase === 'done' ? state.result : undefined
   const cancelled = phase === 'idle' && state.cancelled
-  const index = result ? chain.length : (run?.player.progress ?? 0)
+  const index = result ? chain.length : (run?.progress ?? 0)
   const times = result?.splits ?? splits(run?.marks ?? [])
   const next = chain[index]
   const title = result
@@ -143,9 +140,7 @@ export function Trial({ trial }: { trial: ReturnType<typeof useTrial> }) {
     : cancelled
       ? reasons[cancelled] + ' That run wasn’t saved.'
       : run
-        ? next === '67'
-          ? swapHint(run.player.alt ?? 0)
-          : tips[next]
+        ? tips[next]
         : phase === 'count'
           ? 'Hold your first sign. It counts from Go.'
           : 'Make all six signs in order. The clock starts on Go.'
@@ -212,14 +207,10 @@ export function Trial({ trial }: { trial: ReturnType<typeof useTrial> }) {
         )}
       </div>
       <dl className="bests">
-        {routes.map((route) => (
-          <div key={route} className={result?.best && result.route === route ? 'fresh' : ''}>
-            <dt>{route === 'two' ? 'Two-hand' : 'One-hand'} best</dt>
-            <dd data-testid={'best-' + route}>
-              {bests[route] ? seconds(bests[route]) + ' s' : '—'}
-            </dd>
-          </div>
-        ))}
+        <div className={result?.best ? 'fresh' : ''}>
+          <dt>Best</dt>
+          <dd data-testid="best">{best ? seconds(best) + ' s' : '—'}</dd>
+        </div>
       </dl>
       <small className="savedNote">
         {trial.saved

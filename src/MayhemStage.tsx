@@ -27,6 +27,11 @@ export function MayhemStage({
     // A friend on live video is thrown around as a whole picture. The picture
     // itself is never drawn on, so their face stays visible.
     const panel = surface.closest('.stage')?.querySelector<HTMLElement>('.hitstop > .picture')
+    const release = () => {
+      if (!panel) return
+      panel.style.transform = ''
+      panel.parentElement?.style.removeProperty('z-index')
+    }
     // The browser keeps the time, so pausing the page's animations pauses this.
     const clock = surface.animate(null, { duration: 60_000 })
     let scene: Mayhem
@@ -51,9 +56,11 @@ export function MayhemStage({
       surface.dataset.bodies = scene.doll ? '1' : '0'
       if (!panel) return
       if (!scene.doll) {
-        panel.style.transform = ''
+        release()
         return
       }
+      // In front of the scenery, so a friend's face is easy to follow.
+      panel.parentElement!.style.zIndex = '1'
       const box = panel.parentElement!.getBoundingClientRect()
       const stage = surface.getBoundingClientRect()
       const head = scene.doll.points[HEAD]
@@ -77,7 +84,7 @@ export function MayhemStage({
       // Reduced motion can be switched on halfway through.
       if (surface.closest('.reduced')) {
         ctx.clearRect(0, 0, surface.width, surface.height)
-        if (panel) panel.style.transform = ''
+        release()
         return
       }
       if (scene) {
@@ -91,7 +98,7 @@ export function MayhemStage({
       cancelAnimationFrame(request)
       sizes.disconnect()
       clock.cancel()
-      if (panel) panel.style.transform = ''
+      release()
     }
   }, [move, target, ko, seed])
   return (

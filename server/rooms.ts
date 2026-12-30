@@ -1,4 +1,4 @@
-import { advanceSign, cutaways, modes, readSigns, signIndex } from '../shared'
+import { advanceSign, attackFor, cutaways, modes, readSigns, signs } from '../shared'
 import type { Fighter, Match, Seat, ServerEvent, Sign, Signal } from '../shared'
 
 // Public state is serialized as a whole. Seat credentials and connections stay separate.
@@ -59,7 +59,6 @@ function fighter(name: string, hp: number): Fighter {
 
 function sequence(round: number): Sign[] {
   if (round === 1) return ['palm', 'fist', 'peace']
-  if (round % 2 === 1) return [randomInt(2) ? 'palm' : 'fist', '67']
   const trio: Sign[] = ['palm', 'fist', 'peace']
   const combo: Sign[] = []
   while (trio.length) combo.push(...trio.splice(randomInt(trio.length), 1))
@@ -73,14 +72,8 @@ function countdown(room: Room, now: number, next: boolean) {
   if (next) {
     state.round++
     state.sequence = sequence(state.round)
-    // Two different TV gags up front, then the motion special and energy
-    // finisher. Keep the selection fixed when a paused turn restarts.
-    state.attack =
-      state.round <= 2
-        ? cutaways[(room.opener + state.round - 1) % cutaways.length]
-        : state.sequence.includes('67')
-          ? 'Six Seven'
-          : 'Aura Overload'
+    // Keep the selection fixed when a paused turn restarts.
+    state.attack = attackFor(state.round, room.opener)
   }
   state.phase = 'countdown'
   state.turn = crypto.randomUUID()
@@ -91,9 +84,15 @@ function countdown(room: Room, now: number, next: boolean) {
   state.until = now + (quick ? 1500 : 3000)
   for (const player of state.players) {
     player!.progress = 0
-    player!.alt = 0
   }
   if (!state.players.every((p) => p?.online)) pause(room)
+}
+
+/** A duel saved by an older release may be waiting for a sign that no longer exists. */
+function retireSigns({ state }: Room) {
+  if (state.sequence.every((sign) => signs.includes(sign))) return
+  state.sequence = ['palm', 'fist', 'peace']
+  state.attack = 'Aura Overload'
 }
 
 function pause(room: Room) {
@@ -115,7 +114,7 @@ function play(room: Room, seat: Seat, event: Record<string, unknown>, now: numbe
   if (state.phase !== 'battle' || event.turn !== state.turn) return
   const batch = readSigns(event)
   if (!batch) return
-  const skip = signIndex(player) - batch.index
+  const skip = player.progress - batch.index
   if (skip < 0 || skip >= batch.signs.length) return
   for (let i = skip; i < batch.signs.length; i++) {
     if (!advanceSign(state.sequence, player, batch.signs[i])) return i > skip
@@ -127,7 +126,7 @@ function play(room: Room, seat: Seat, event: Record<string, unknown>, now: numbe
   state.phase = 'attack'
   state.until = now + 2500
   state.winner = seat
-  state.damage = Math.min(enemy.hp, state.attack === 'Six Seven' ? 50 : 34)
+  state.damage = Math.min(enemy.hp, 34)
   enemy.hp -= state.damage
   player.hits++
   player.fastest = Math.min(player.fastest ?? Infinity, now - room.started)
@@ -238,6 +237,7 @@ export class Rooms {
 
   /** Reload a saved room with the players who are still connected. */
   restore(room: Room, peers: (Peer | null)[], now: number) {
+    retireSigns(room)
     this.rooms.set(room.state.room, room)
     room.sessions.forEach((session, index) => {
       const peer = peers[index]
@@ -325,7 +325,7 @@ export class Rooms {
           { ...fighter(host!.name, this.maxHp), video: host!.video },
           { ...fighter(guest!.name, this.maxHp), video: guest!.video },
         ]
-        if (vote === 'rematch') room.opener = (room.opener + 2) % cutaways.length
+        if (vote === 'rematch') room.opener = (room.opener + 1) % cutaways.length
         state.round = 0
         countdown(room, now, true)
       }
@@ -350,6 +350,7 @@ export class Rooms {
       }
       const seat = event.type === 'join' ? -1 : room.sessions.findIndex((s) => s?.token === token)
       if (event.type !== 'join' && seat < 0) return { error: 'Invalid seat. Ask for a new invite.' }
+      retireSigns(room)
       this.rooms.set(room.state.room, room)
       room.sessions.forEach((s, index) => {
         if (!s || !room!.state.players[index]?.online) return

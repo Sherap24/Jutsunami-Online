@@ -18,8 +18,8 @@ import {
 import { invite } from './client'
 import { levels, type Level } from './bot'
 import { videoSupported, type Rival, type VideoStatus } from './video'
-import { alternative, cutaways, modes } from '../shared'
-import { Sequence, tips, labels } from './signs'
+import { attackFor, modes } from '../shared'
+import { Sequence, tips } from './signs'
 
 const faces = ['/ember.webp', '/frost.webp']
 const seats = [0, 1] as const
@@ -321,21 +321,13 @@ export function Attack({
   /** Both players share it, so they see the same tumble. */
   seed: string
 }) {
-  const numbers = name === 'Six Seven'
   useEffect(() => impact(name), [name])
-  if (name !== 'Aura Overload' && name !== 'Six Seven')
+  if (name !== 'Aura Overload')
     return <CutawayScene name={name} damage={damage} reverse={reverse} ko={ko} seed={seed} />
   return (
     <div className={'fx ' + (reverse ? 'reverse' : '') + (ko ? ' ko' : '')} aria-label={name}>
       <div className="trail" />
-      {numbers ? (
-        <>
-          <span className="six">6</span>
-          <span className="seven">7</span>
-        </>
-      ) : (
-        <div className="orb" />
-      )}
+      <div className="orb" />
       <MayhemStage move={name} target={reverse ? 0 : 1} ko={ko} seed={seed} />
       <div className="hit">
         <b>−{damage}</b>
@@ -417,7 +409,7 @@ export function Arena({
   const ko = attack && m.players.some((p) => p?.hp === 0)
   const memory = m.mode === 'memory'
   const recall = memory && m.phase === 'battle'
-  const forgotten = useForgotten([m.turn, index, me.alt].join(), recall)
+  const forgotten = useForgotten([m.turn, index].join(), recall)
   const live = call.status === 'live' && !!call.rival
   // Both people meet before the first round. Then the rival gets the space.
   const faceOff = live && !!call.own && m.phase === 'countdown' && m.round === 1
@@ -500,24 +492,13 @@ export function Arena({
               ? 'Make the next sign from memory'
               : show === 'all'
                 ? 'Memorize the combo!'
-                : next === '67'
-                  ? swapHint(me.alt ?? 0)
-                  : tips[next]}
+                : tips[next]}
         </div>
       </div>
     </section>
   )
 }
 
-export function swapHint(alt: number) {
-  return (
-    'Palms up • Swap twice or ' +
-    alternative
-      .slice(alt)
-      .map((s) => labels[s])
-      .join(' → ')
-  )
-}
 function seconds(n: number | null) {
   return n === null ? '—' : (n / 1000).toFixed(2) + ' s'
 }
@@ -634,43 +615,21 @@ export function Results({
   )
 }
 
-export function Practice({
-  combo,
-  index,
-  round,
-  alt,
-  drill67,
-}: {
-  combo: Sign[]
-  index: number
-  round: number
-  alt: number
-  drill67: boolean
-}) {
+export function Practice({ combo, index, round }: { combo: Sign[]; index: number; round: number }) {
   const done = index === combo.length
   useEffect(() => {
     if (index) chime(index)
   }, [index])
   return (
     <section className="practice center">
-      <div className="eyebrow">
-        {drill67 ? 'Six Seven • Try' : 'Solo practice • Combo'} {round}
-      </div>
-      <h2>{done ? 'Nailed it!' : drill67 ? 'Palms up!' : 'Match the signs'}</h2>
+      <div className="eyebrow">Solo practice • Combo {round}</div>
+      <h2>{done ? 'Nailed it!' : 'Match the signs'}</h2>
       <Sequence combo={combo} index={index} />
-      <p>
-        {done ? 'Next combo incoming…' : combo[index] === '67' ? swapHint(alt) : tips[combo[index]]}
-      </p>
+      <p>{done ? 'Next combo incoming…' : tips[combo[index]]}</p>
       {done && (
         <Attack
-          name={
-            combo.includes('67')
-              ? 'Six Seven'
-              : round % 5 === 4
-                ? 'Aura Overload'
-                : cutaways[(round - 1) % cutaways.length]
-          }
-          damage={combo.includes('67') ? 50 : 34}
+          name={attackFor(round)}
+          damage={34}
           ko={false}
           reverse={false}
           seed={'practice' + round}

@@ -43,7 +43,6 @@ export type Attachment = {
   video?: boolean
   turn?: string
   progress?: number
-  alt?: number
 }
 type Saved = { room: Room; alarm?: number; payer?: string; spent?: number; granted?: number }
 
@@ -103,7 +102,6 @@ export class RoomHost {
       // Signs made since the last save are kept on the socket.
       if (player && at.turn && at.turn === room.state.turn && room.state.phase === 'battle') {
         player.progress = at.progress ?? 0
-        player.alt = at.alt ?? 0
       }
     }
     this.savedKey = this.key(room)
@@ -220,7 +218,7 @@ export class RoomHost {
   // alone do not save. The first two are kept on the sockets.
   private key(room: Room) {
     return JSON.stringify(room, (name, value) =>
-      ['progress', 'alt', 'video', 'idleUntil', 'peer'].includes(name) ? undefined : value,
+      ['progress', 'video', 'idleUntil', 'peer'].includes(name) ? undefined : value,
     )
   }
 
@@ -253,14 +251,13 @@ export class RoomHost {
       const player = attached?.seat === undefined ? null : room.state.players[attached.seat]
       if (!attached || !player) continue
       const { video = false } = player
-      const { turn, progress, alt } = battle ? { ...player, turn: room.state.turn } : attached
+      const { turn, progress } = battle ? { ...player, turn: room.state.turn } : attached
       if (
         (attached.video ?? false) !== video ||
         attached.turn !== turn ||
-        attached.progress !== progress ||
-        attached.alt !== alt
+        attached.progress !== progress
       )
-        socket.serializeAttachment({ ...attached, video, turn, progress, alt })
+        socket.serializeAttachment({ ...attached, video, turn, progress })
     }
   }
 

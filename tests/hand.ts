@@ -24,29 +24,6 @@ export function hand(fingers = 4, x = 0.5, y = 0.5, scale = 0.12, mirror = 1): P
   return points
 }
 
-// Foreshortened palms: fingers point toward the camera, pinky curled.
-// Screen-space hand height is small, but finger depth is still present.
-export function upturned(x: number, y: number, side = 1) {
-  return hand(3, x, y, 0.105, side).map((p) => ({
-    x: p.x,
-    y: y + (p.y - y) * 0.18,
-    z: (p.y - y) * 0.55,
-  }))
-}
-
-// Synthetic MediaPipe Pose observations, independent of finger landmarks.
-export function arms(left: number, right: number) {
-  const pose = Array.from({ length: 33 }, () => ({ x: 0, y: 0, z: 0, visibility: 0 }))
-  const point = (x: number, y: number) => ({ x, y, z: 0, visibility: 0.95 })
-  pose[11] = point(0.66, 0.35)
-  pose[12] = point(0.34, 0.35)
-  pose[13] = point(0.7, 0.72)
-  pose[14] = point(0.3, 0.72)
-  pose[15] = point(0.74, right)
-  pose[16] = point(0.26, left)
-  return pose
-}
-
 export type Shape = {
   /** Index to little finger: 0 is straight, 1 is folded into the palm. */
   curl: readonly number[]
@@ -72,8 +49,8 @@ const fingers = [
 ]
 
 /** A jointed 3D hand with continuous finger curl, unlike the on/off hand() above.
- * Returns image landmarks for the given aspect ratio and matching world landmarks. */
-export function jointed(shape: Shape, aspect: number): { image: Point[]; world: Point[] } {
+ * Returns image landmarks for the given aspect ratio. */
+export function jointed(shape: Shape, aspect: number): Point[] {
   const { curl, x, y, size, yaw = 0, pitch = 0, roll = 0, mirror = 1 } = shape
   const local: Point[] = [
     { x: 0, y: 0, z: 0 },
@@ -110,12 +87,9 @@ export function jointed(shape: Shape, aspect: number): { image: Point[]; world: 
       z: z2,
     }
   })
-  return {
-    image: turned.map((p) => ({
-      x: x + (p.x * size) / aspect,
-      y: y + p.y * size,
-      z: (p.z * size) / aspect,
-    })),
-    world: turned.map((p) => ({ x: p.x * 0.1, y: p.y * 0.1, z: p.z * 0.1 })),
-  }
+  return turned.map((p) => ({
+    x: x + (p.x * size) / aspect,
+    y: y + p.y * size,
+    z: (p.z * size) / aspect,
+  }))
 }
