@@ -1,4 +1,4 @@
-import type { ClientEvent, Seat, ServerEvent, Sign } from '../shared'
+import type { ClientEvent, Seat, ServerEvent } from '../shared'
 import { Rooms, type Peer } from '../server/rooms'
 
 export const levels = ['easy', 'medium', 'hard'] as const
@@ -7,14 +7,12 @@ export type Level = (typeof levels)[number]
 // Average time the bot spends on each sign, in ms. Chosen by feel.
 // Real players' times with a camera have not been measured.
 const pace: Record<Level, number> = { easy: 2400, medium: 1600, hard: 1000 }
-// Six Seven takes two swaps, so it takes longer than holding one sign.
-const swapping = 1.5
 const reaction = 300
 const ME: Seat = 0
 const BOT: Seat = 1
 
-export function thinking(level: Level, sign: Sign, random = Math.random) {
-  return pace[level] * (sign === '67' ? swapping : 1) * (0.8 + 0.4 * random())
+export function thinking(level: Level, random = Math.random) {
+  return pace[level] * (0.8 + 0.4 * random())
 }
 
 /** A duel against the computer. The server's own rules run inside this page,
@@ -95,9 +93,9 @@ export class BotTransport {
     const index = bot.progress
     if (turn !== this.turn) {
       this.turn = turn
-      this.due = now + reaction + thinking(this.level, sequence[index])
+      this.due = now + reaction + thinking(this.level)
     } else if (now >= this.due) {
-      if (index + 1 < sequence.length) this.due = now + thinking(this.level, sequence[index + 1])
+      if (index + 1 < sequence.length) this.due = now + thinking(this.level)
       answer({ type: 'sign', turn, index, signs: [sequence[index]] })
     }
   }

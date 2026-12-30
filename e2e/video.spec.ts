@@ -108,7 +108,13 @@ for (const [name, port] of [
     await Promise.all([live(page, 'Tiger'), live(rival, 'Fox')])
     await shot('battle')
     await winRound(page)
+    // The hit throws the whole picture around. It stays live and comes back.
+    const thrown = page.locator('.hitstop > .picture')
+    await expect(thrown).toHaveAttribute('style', /rotate/)
+    await expect(picture(page, 'Tiger')).toBeVisible()
     await shot('attack')
+    await expect(page.locator('[data-phase=battle]')).toBeVisible()
+    await expect(page.locator('.stage .picture[style*=rotate]')).toHaveCount(0)
 
     // A dropped game connection asks for video again by itself.
     await rival.evaluate(() => window.kept.sockets.at(-1)!.close())

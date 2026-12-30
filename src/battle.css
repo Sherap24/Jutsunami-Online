@@ -220,20 +220,6 @@ input:not([type='checkbox']) {
   height: 43px;
   width: 43px;
 }
-.pair {
-  display: flex;
-  align-items: center;
-  height: 43px;
-}
-.pair .hand {
-  width: 31px;
-}
-.pair .hand:first-child {
-  transform: translateY(-5px);
-}
-.pair .hand:last-child {
-  transform: translateY(5px) scaleX(-1);
-}
 .sequence > div {
   min-width: 0;
   font-size: 18px;
@@ -733,9 +719,6 @@ dialog .cta {
   width: clamp(36px, 6vh, 70px);
   height: clamp(36px, 6vh, 70px);
 }
-.prompts .pair .hand {
-  width: 36px;
-}
 .hint {
   margin-top: 16px;
   min-height: 2.4em;
@@ -835,12 +818,6 @@ dialog .cta {
   .sequence .hand {
     height: 34px;
     width: 34px;
-  }
-  .pair {
-    height: 34px;
-  }
-  .pair .hand {
-    width: 26px;
   }
   .lobby .slot img {
     height: 96%;
@@ -1000,9 +977,7 @@ dialog .cta {
   --side: -1;
 }
 .fx strong,
-.hit,
-.six,
-.seven {
+.hit {
   position: absolute;
   text-align: center;
   transform: scaleX(var(--side)) rotate(-6deg);
@@ -1028,26 +1003,6 @@ dialog .cta {
   font-size: clamp(52px, 8vw, 135px);
   animation: damage 1.5s 0.85s both;
 }
-.six,
-.seven {
-  font: 400 clamp(90px, 17vw, 300px)/0.86 var(--comic);
-  -webkit-text-stroke: 0.08em #140f24;
-  paint-order: stroke fill;
-  top: 12%;
-  left: 20%;
-  color: #ffdf32;
-  animation: bounce 0.88s both;
-  filter: drop-shadow(6px 8px #fb481b);
-}
-.seven {
-  color: var(--ice);
-  top: 21%;
-  filter: drop-shadow(6px 8px #4859e3);
-}
-.fx:not(.reverse) .six,
-.fx.reverse .seven {
-  animation-delay: 0.13s;
-}
 .fx.ko::before {
   content: '';
   position: absolute;
@@ -1069,9 +1024,7 @@ dialog .cta {
   }
 }
 .orb,
-.smash,
-.trail,
-.shock {
+.trail {
   position: absolute;
   border-radius: 50%;
 }
@@ -1111,85 +1064,9 @@ dialog .cta {
   transform-origin: left;
   animation: beam 0.58s 0.58s both;
 }
-.smash {
-  top: 50%;
-  left: 77%;
-  color: var(--core);
-}
-.shock {
-  width: 36vmin;
-  aspect-ratio: 1;
-  border: 3vmin solid var(--core);
-  box-shadow:
-    0 0 40px 4px var(--energy),
-    inset 0 0 20px white;
-  animation: ring 0.63s 0.84s both;
-}
-.smash i {
-  position: absolute;
-  width: 4vmin;
-  height: 1vmin;
-  background: currentColor;
-  clip-path: polygon(0 50%, 70% 0, 100% 55%, 77% 100%);
-  animation: spark var(--speed) 0.85s both;
-}
-.smash i:nth-child(odd) {
-  color: var(--energy);
-  height: 2vmin;
-}
-.hitstop {
-  animation: stun 0.76s 0.84s;
-}
-.casting {
-  animation: charge 0.85s;
-}
-.shake .striking .stage {
-  animation: rumble 0.33s 0.86s;
-}
 @keyframes spin {
   to {
     transform: rotate(360deg);
-  }
-}
-@keyframes charge {
-  60% {
-    filter: brightness(1.7) saturate(2);
-  }
-}
-@keyframes stun {
-  0%,
-  29% {
-    filter: brightness(3) grayscale(1);
-  }
-  31%,
-  58% {
-    opacity: 0.5;
-  }
-  75% {
-    filter: sepia(1);
-  }
-}
-@keyframes rumble {
-  20%,
-  60% {
-    transform: translate(-7px, 3px);
-  }
-  40%,
-  80% {
-    transform: translate(6px, -4px);
-  }
-}
-@keyframes spark {
-  0% {
-    opacity: 0;
-    transform: rotate(var(--a));
-  }
-  12% {
-    opacity: 1;
-  }
-  100% {
-    transform: rotate(var(--a)) translateX(var(--d)) scale(0.3);
-    opacity: 0;
   }
 }
 @keyframes callout {
@@ -1251,19 +1128,6 @@ dialog .cta {
     transform: translate(-50%, -50%) scale(2.5);
   }
 }
-@keyframes ring {
-  0% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(0.1);
-  }
-  20% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(1.8);
-  }
-}
 @keyframes beam {
   0% {
     opacity: 0;
@@ -1277,36 +1141,13 @@ dialog .cta {
     opacity: 0;
   }
 }
-@keyframes bounce {
-  0% {
-    left: 14%;
-    opacity: 0;
-  }
-  17% {
-    opacity: 1;
-    translate: 0 48%;
-  }
-  46% {
-    translate: 0 -20%;
-  }
-  70% {
-    translate: 0 42%;
-  }
-  92% {
-    opacity: 1;
-  }
-  100% {
-    left: 72%;
-    opacity: 0;
-  }
-}
 .reduced *,
 .reduced *:after,
 .reduced *:before {
   animation: none !important;
   transition: none !important;
 }
-.reduced :is(.orb, .smash, .trail, .six, .seven, .go, .streaks) {
+.reduced :is(.orb, .trail, .go, .streaks) {
   display: none;
 }
 .reduced .hit {
@@ -1346,15 +1187,8 @@ dialog .cta {
   font-size: 34px;
   top: 60%;
 }
-.reel :is(.six, .seven) {
-  font-size: 77px;
-}
-.reel :is(.orb, .shock) {
+.reel .orb {
   width: 70px;
-}
-.reel .smash i {
-  width: 18px;
-  height: 7px;
 }
 .reel img {
   width: 46%;
@@ -1382,45 +1216,6 @@ dialog .cta {
   .camActive svg {
     width: 15px;
   }
-}
-.pair .hand:first-child {
-  --flip: 1;
-  --dy: -7px;
-}
-.pair .hand:last-child {
-  --flip: -1;
-  --dy: 7px;
-}
-.current .pair .hand,
-.chosen .pair .hand {
-  animation: swapHands 0.55s ease-in-out alternate infinite;
-}
-@keyframes swapHands {
-  from {
-    transform: translateY(var(--dy)) scaleX(var(--flip));
-  }
-  to {
-    transform: translateY(calc(-1 * var(--dy))) scaleX(var(--flip));
-  }
-}
-.beats {
-  position: absolute;
-  inset: auto 0 5px;
-  display: flex;
-  justify-content: center;
-  gap: 3px;
-  text-transform: uppercase;
-  font: 700 clamp(12px, 1.2vw, 16px) var(--narrow);
-}
-.beats b {
-  background: #111120da;
-  color: #fcf2de;
-  padding: 3px 5px;
-  transform: skew(-5deg);
-}
-.beats .lit {
-  color: var(--ink);
-  background: var(--ice);
 }
 .drillTabs {
   display: flex;

@@ -1,4 +1,5 @@
 import type { Cutaway } from '../shared'
+import { MayhemStage } from './MayhemStage'
 import './cutaways.css'
 
 // The art is decorative. The hit and the punch line stay readable even
@@ -157,7 +158,9 @@ export function CutawayScene({
   damage,
   reverse,
   ko,
+  seed,
 }: {
+  seed: string
   name: Cutaway
   damage: number
   reverse: boolean
@@ -165,8 +168,12 @@ export function CutawayScene({
 }) {
   const Show = shows[name]
   return (
-    <div className={'fx cut' + (reverse ? ' targetLeft' : '')} aria-label={name}>
+    <div
+      className={'fx cut' + (reverse ? ' targetLeft' : '') + (ko ? ' ko' : '')}
+      aria-label={name}
+    >
       <Show />
+      <MayhemStage move={name} target={reverse ? 0 : 1} ko={ko} seed={seed} />
       <div className="loss">
         {ko && <span>K.O. </span>}−{damage}
       </div>

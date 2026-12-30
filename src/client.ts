@@ -1,4 +1,4 @@
-import { advanceSign, signIndex } from '../shared'
+import { advanceSign } from '../shared'
 import { HttpTransport } from './http'
 import { BotTransport, type Level } from './bot'
 import { askRoom, refusal, untilReset } from './limit'
@@ -182,7 +182,7 @@ export class Duel {
     const pending = this.pending
     if (pending && match.phase === 'battle' && match.turn === pending.turn) {
       const player = match.players[this.state.seat]!
-      const index = signIndex(player)
+      const index = player.progress
       const remaining = pending.signs.slice(index - pending.index)
       // Replay the unconfirmed suffix over this fresh server snapshot.
       if (remaining.length) {
@@ -212,7 +212,7 @@ export class Duel {
     const { match, seat, error } = this.state
     if (match?.phase !== 'battle' || this.stopped || error) return
     const player = { ...match.players[seat]! }
-    const index = this.pending?.index ?? signIndex(player)
+    const index = this.pending?.index ?? player.progress
     if (!advanceSign(match.sequence, player, sign)) return
     this.pending = {
       type: 'sign',

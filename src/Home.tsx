@@ -166,39 +166,45 @@ export function Tutorial() {
       <ol>
         <li>Allow your webcam, show a palm and share your private link.</li>
         <li>Ready up. Hold each sign in order with one hand. First to finish lands the hit.</li>
-        <li>
-          For Six Seven, face your palms up and swap their heights twice. First to zero HP loses!
-        </li>
+        <li>Each hit takes 34 HP. First to zero loses!</li>
       </ol>
     </>
   )
 }
 
 // Spectator-only example. No room, camera or sign input.
-const reel = [...cutaways, 'Six Seven', 'Aura Overload'] as const
+const reel = [...cutaways, 'Aura Overload'] as const
 const examples: Sign[][] = [
   ['palm', 'fist', 'peace'],
   ['peace', 'palm', 'fist'],
   ['fist', 'peace', 'palm'],
-  ['fist', '67'],
   ['palm', 'fist', 'peace', 'palm'],
 ]
 
 export function Demo() {
   const [scene, setScene] = useState(0)
   const [step, setStep] = useState(0)
+  // A different tumble each time a move comes around.
+  const [take, setTake] = useState(0)
   const combo = examples[scene]
   const hit = step === combo.length
   const reverse = scene % 2 === 1
+  const pose = (seat: number) =>
+    !hit
+      ? ''
+      : reverse === (seat === 1)
+        ? 'casting'
+        : 'hitstop' + (reel[scene] === 'Alien Pickup' ? ' lifted' : '')
   function show(i: number) {
     setStep(0)
+    setTake((n) => n + 1)
     setScene(i)
   }
   useEffect(() => {
     if (!hit) chime(step)
     const id = setTimeout(
       () => (hit ? show((scene + 1) % reel.length) : setStep(step + 1)),
-      hit ? 2500 : combo[step] === '67' ? 1200 : 520,
+      hit ? 2500 : 520,
     )
     return () => clearTimeout(id)
   }, [step, scene, hit, combo])
@@ -212,14 +218,15 @@ export function Demo() {
           </button>
         ))}
       </div>
-      <div className="mini reel">
-        <img className={hit && reverse ? 'hitstop' : ''} src="/ember.webp" alt="" />
-        <img className={hit && !reverse ? 'hitstop' : ''} src="/frost.webp" alt="" />
+      <div className={'mini reel' + (hit ? ' struck' : '')}>
+        <img className={pose(0)} src="/ember.webp" alt="" />
+        <img className={pose(1)} src="/frost.webp" alt="" />
         {hit && (
           <Attack
-            damage={reel[scene] === 'Six Seven' ? 50 : 34}
+            damage={34}
             name={reel[scene]}
             reverse={reverse}
+            seed={'demo' + take}
             ko={false}
           />
         )}

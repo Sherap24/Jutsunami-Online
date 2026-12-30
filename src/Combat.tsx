@@ -1,6 +1,7 @@
-import { useEffect, useState, useRef, type CSSProperties } from 'react'
+import { useEffect, useState, useRef, type RefObject } from 'react'
 import type { Match, Mode, Seat, Fighter, Sign } from '../shared'
 import { CutawayScene } from './Cutaways'
+import { MayhemStage } from './MayhemStage'
 import { Streaks } from './Streaks'
 import { impact, chime, fanfare } from './audio'
 import {
@@ -17,8 +18,8 @@ import {
 import { invite } from './client'
 import { levels, type Level } from './bot'
 import { videoSupported, type Rival, type VideoStatus } from './video'
-import { alternative, cutaways, modes } from '../shared'
-import { Sequence, tips, labels } from './signs'
+import { attackFor, modes } from '../shared'
+import { Sequence, tips } from './signs'
 
 const faces = ['/ember.webp', '/frost.webp']
 const seats = [0, 1] as const
@@ -311,42 +312,23 @@ export function Attack({
   damage,
   ko,
   reverse,
+  seed,
 }: {
   name: Match['attack']
   damage: number
   ko: boolean
   reverse: boolean
+  /** Both players share it, so they see the same tumble. */
+  seed: string
 }) {
-  const numbers = name === 'Six Seven'
   useEffect(() => impact(name), [name])
-  if (name !== 'Aura Overload' && name !== 'Six Seven')
-    return <CutawayScene name={name} damage={damage} reverse={reverse} ko={ko} />
+  if (name !== 'Aura Overload')
+    return <CutawayScene name={name} damage={damage} reverse={reverse} ko={ko} seed={seed} />
   return (
     <div className={'fx ' + (reverse ? 'reverse' : '') + (ko ? ' ko' : '')} aria-label={name}>
       <div className="trail" />
-      {numbers ? (
-        <>
-          <span className="six">6</span>
-          <span className="seven">7</span>
-        </>
-      ) : (
-        <div className="orb" />
-      )}
-      <div className="smash">
-        <div className="shock" />
-        {Array.from({ length: 38 }, (_, i) => (
-          <i
-            key={i}
-            style={
-              {
-                '--a': i * 137 + 'deg',
-                '--d': 9 + (i % 9) * 2 + 'vmin',
-                '--speed': 0.35 + (i % 7) * 0.08 + 's',
-              } as CSSProperties
-            }
-          />
-        ))}
-      </div>
+      <div className="orb" />
+      <MayhemStage move={name} target={reverse ? 0 : 1} ko={ko} seed={seed} />
       <div className="hit">
         <b>−{damage}</b>
       </div>
@@ -392,6 +374,27 @@ function useForgotten(step: string, active: boolean) {
   }, [step, active])
   return active && forgotten === step
 }
+/** A quick hop for each sign that lands, so progress shows on the fighter too. */
+function useJab(fighters: RefObject<(HTMLElement | null)[]>, seat: Seat, progress: number) {
+  useEffect(() => {
+    const fighter = fighters.current[seat]
+    if (!progress || !fighter || fighter.closest('.reduced')) return
+    const ahead = seat ? -1 : 1
+    const hop = fighter.animate(
+      [
+        { transform: 'none' },
+        { transform: 'translate(0, 3%) scale(1.09, 0.88)', offset: 0.25 },
+        {
+          transform: `translate(${ahead * 5}%, -7%) rotate(${ahead * 7}deg) scale(0.94, 1.1)`,
+          offset: 0.55,
+        },
+        { transform: 'none' },
+      ],
+      { duration: 300, easing: 'ease-out' },
+    )
+    return () => hop.cancel()
+  }, [fighters, seat, progress])
+}
 export function Arena({
   match: m,
   seat,
@@ -403,9 +406,10 @@ export function Arena({
     attack = m.phase === 'attack',
     index = me.progress
   const next = m.sequence[index]
+  const ko = attack && m.players.some((p) => p?.hp === 0)
   const memory = m.mode === 'memory'
   const recall = memory && m.phase === 'battle'
-  const forgotten = useForgotten([m.turn, index, me.alt].join(), recall)
+  const forgotten = useForgotten([m.turn, index].join(), recall)
   const live = call.status === 'live' && !!call.rival
   // Both people meet before the first round. Then the rival gets the space.
   const faceOff = live && !!call.own && m.phase === 'countdown' && m.round === 1
@@ -413,8 +417,11 @@ export function Arena({
   useEffect(() => {
     if (index > 0) chime(index)
   }, [index])
+  const fighters = useRef<(HTMLElement | null)[]>([])
+  useJab(fighters, 0, m.players[0]!.progress)
+  useJab(fighters, 1, m.players[1]!.progress)
   return (
-    <section className={'arena ' + (attack ? 'striking' : '')}>
+    <section className={'arena ' + (attack ? 'striking' : '') + (ko ? ' final' : '')}>
       <div className="hud">
         {seats.map((i) => (
           <Health
@@ -432,7 +439,20 @@ export function Arena({
         {seats.map((i) => (
           <div
             key={i}
-            className={'fighter p' + i + (attack ? (m.winner === i ? ' casting' : ' hitstop') : '')}
+            ref={(element) => {
+              fighters.current[i] = element
+            }}
+            className={
+              'fighter p' +
+              i +
+              (!attack
+                ? m.phase === 'countdown'
+                  ? ' entering'
+                  : ''
+                : m.winner === i
+                  ? ' casting'
+                  : ' hitstop' + (m.attack === 'Alien Pickup' ? ' lifted' : ''))
+            }
           >
             {faceOff && i === seat ? (
               <Picture stream={call.own!} own label="Your camera" />
@@ -446,7 +466,8 @@ export function Arena({
             key={m.turn}
             name={m.attack}
             damage={m.damage}
-            ko={m.players.some((p) => p?.hp === 0)}
+            seed={m.turn}
+            ko={ko}
             reverse={m.winner === 1}
           />
         ) : m.phase === 'battle' ? (
@@ -471,24 +492,13 @@ export function Arena({
               ? 'Make the next sign from memory'
               : show === 'all'
                 ? 'Memorize the combo!'
-                : next === '67'
-                  ? swapHint(me.alt ?? 0)
-                  : tips[next]}
+                : tips[next]}
         </div>
       </div>
     </section>
   )
 }
 
-export function swapHint(alt: number) {
-  return (
-    'Palms up • Swap twice or ' +
-    alternative
-      .slice(alt)
-      .map((s) => labels[s])
-      .join(' → ')
-  )
-}
 function seconds(n: number | null) {
   return n === null ? '—' : (n / 1000).toFixed(2) + ' s'
 }
@@ -551,6 +561,7 @@ export function Results({
   return (
     <section className="results center">
       {win === seat && <Streaks />}
+      <MayhemStage move="Aftermath" target={win ? 0 : 1} ko={false} seed={m.room + m.round} />
       <div className="eyebrow">
         <Crown /> {m.round} rounds • {p.hp} HP left
       </div>
@@ -604,45 +615,24 @@ export function Results({
   )
 }
 
-export function Practice({
-  combo,
-  index,
-  round,
-  alt,
-  drill67,
-}: {
-  combo: Sign[]
-  index: number
-  round: number
-  alt: number
-  drill67: boolean
-}) {
+export function Practice({ combo, index, round }: { combo: Sign[]; index: number; round: number }) {
   const done = index === combo.length
   useEffect(() => {
     if (index) chime(index)
   }, [index])
   return (
     <section className="practice center">
-      <div className="eyebrow">
-        {drill67 ? 'Six Seven • Try' : 'Solo practice • Combo'} {round}
-      </div>
-      <h2>{done ? 'Nailed it!' : drill67 ? 'Palms up!' : 'Match the signs'}</h2>
+      <div className="eyebrow">Solo practice • Combo {round}</div>
+      <h2>{done ? 'Nailed it!' : 'Match the signs'}</h2>
       <Sequence combo={combo} index={index} />
-      <p>
-        {done ? 'Next combo incoming…' : combo[index] === '67' ? swapHint(alt) : tips[combo[index]]}
-      </p>
+      <p>{done ? 'Next combo incoming…' : tips[combo[index]]}</p>
       {done && (
         <Attack
-          name={
-            combo.includes('67')
-              ? 'Six Seven'
-              : round % 5 === 4
-                ? 'Aura Overload'
-                : cutaways[(round - 1) % cutaways.length]
-          }
-          damage={combo.includes('67') ? 50 : 34}
+          name={attackFor(round)}
+          damage={34}
           ko={false}
           reverse={false}
+          seed={'practice' + round}
         />
       )}
     </section>
