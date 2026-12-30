@@ -1069,9 +1069,7 @@ dialog .cta {
   }
 }
 .orb,
-.smash,
-.trail,
-.shock {
+.trail {
   position: absolute;
   border-radius: 50%;
 }
@@ -1111,85 +1109,9 @@ dialog .cta {
   transform-origin: left;
   animation: beam 0.58s 0.58s both;
 }
-.smash {
-  top: 50%;
-  left: 77%;
-  color: var(--core);
-}
-.shock {
-  width: 36vmin;
-  aspect-ratio: 1;
-  border: 3vmin solid var(--core);
-  box-shadow:
-    0 0 40px 4px var(--energy),
-    inset 0 0 20px white;
-  animation: ring 0.63s 0.84s both;
-}
-.smash i {
-  position: absolute;
-  width: 4vmin;
-  height: 1vmin;
-  background: currentColor;
-  clip-path: polygon(0 50%, 70% 0, 100% 55%, 77% 100%);
-  animation: spark var(--speed) 0.85s both;
-}
-.smash i:nth-child(odd) {
-  color: var(--energy);
-  height: 2vmin;
-}
-.hitstop {
-  animation: stun 0.76s 0.84s;
-}
-.casting {
-  animation: charge 0.85s;
-}
-.shake .striking .stage {
-  animation: rumble 0.33s 0.86s;
-}
 @keyframes spin {
   to {
     transform: rotate(360deg);
-  }
-}
-@keyframes charge {
-  60% {
-    filter: brightness(1.7) saturate(2);
-  }
-}
-@keyframes stun {
-  0%,
-  29% {
-    filter: brightness(3) grayscale(1);
-  }
-  31%,
-  58% {
-    opacity: 0.5;
-  }
-  75% {
-    filter: sepia(1);
-  }
-}
-@keyframes rumble {
-  20%,
-  60% {
-    transform: translate(-7px, 3px);
-  }
-  40%,
-  80% {
-    transform: translate(6px, -4px);
-  }
-}
-@keyframes spark {
-  0% {
-    opacity: 0;
-    transform: rotate(var(--a));
-  }
-  12% {
-    opacity: 1;
-  }
-  100% {
-    transform: rotate(var(--a)) translateX(var(--d)) scale(0.3);
-    opacity: 0;
   }
 }
 @keyframes callout {
@@ -1251,19 +1173,6 @@ dialog .cta {
     transform: translate(-50%, -50%) scale(2.5);
   }
 }
-@keyframes ring {
-  0% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(0.1);
-  }
-  20% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(1.8);
-  }
-}
 @keyframes beam {
   0% {
     opacity: 0;
@@ -1306,7 +1215,7 @@ dialog .cta {
   animation: none !important;
   transition: none !important;
 }
-.reduced :is(.orb, .smash, .trail, .six, .seven, .go, .streaks) {
+.reduced :is(.orb, .trail, .six, .seven, .go, .streaks) {
   display: none;
 }
 .reduced .hit {
@@ -1349,12 +1258,8 @@ dialog .cta {
 .reel :is(.six, .seven) {
   font-size: 77px;
 }
-.reel :is(.orb, .shock) {
+.reel .orb {
   width: 70px;
-}
-.reel .smash i {
-  width: 18px;
-  height: 7px;
 }
 .reel img {
   width: 46%;

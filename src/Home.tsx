@@ -187,11 +187,20 @@ const examples: Sign[][] = [
 export function Demo() {
   const [scene, setScene] = useState(0)
   const [step, setStep] = useState(0)
+  // A different tumble each time a move comes around.
+  const [take, setTake] = useState(0)
   const combo = examples[scene]
   const hit = step === combo.length
   const reverse = scene % 2 === 1
+  const pose = (seat: number) =>
+    !hit
+      ? ''
+      : reverse === (seat === 1)
+        ? 'casting'
+        : 'hitstop' + (reel[scene] === 'Alien Pickup' ? ' lifted' : '')
   function show(i: number) {
     setStep(0)
+    setTake((n) => n + 1)
     setScene(i)
   }
   useEffect(() => {
@@ -212,14 +221,15 @@ export function Demo() {
           </button>
         ))}
       </div>
-      <div className="mini reel">
-        <img className={hit && reverse ? 'hitstop' : ''} src="/ember.webp" alt="" />
-        <img className={hit && !reverse ? 'hitstop' : ''} src="/frost.webp" alt="" />
+      <div className={'mini reel' + (hit ? ' struck' : '')}>
+        <img className={pose(0)} src="/ember.webp" alt="" />
+        <img className={pose(1)} src="/frost.webp" alt="" />
         {hit && (
           <Attack
             damage={reel[scene] === 'Six Seven' ? 50 : 34}
             name={reel[scene]}
             reverse={reverse}
+            seed={'demo' + take}
             ko={false}
           />
         )}

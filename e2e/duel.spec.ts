@@ -206,6 +206,23 @@ test('practice, accessibility controls, and one-handed Six Seven', async ({ page
   }
 })
 
+test('a hit swaps the portrait for a flying body, unless motion is reduced', async ({ page }) => {
+  await page.goto('http://127.0.0.1:4174/?demo=1')
+  const flying = page.locator('dialog .mayhem[data-bodies="1"]')
+  const portrait = page.locator('dialog img.hitstop')
+  const see = () => portrait.evaluate((image) => Number(getComputedStyle(image).opacity))
+  await expect(flying).toBeVisible()
+  await expect.poll(see).toBe(0)
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.reload()
+  await page.goto('http://127.0.0.1:4174/?demo=1')
+  await expect(portrait).toBeVisible()
+  await expect(page.locator('dialog .mayhem')).toBeHidden()
+  expect(await see()).toBe(1)
+  await expect(page.locator('dialog .loss')).toHaveText('−34')
+})
+
 test('a demo link plays without a camera, then leaves the normal home screen', async ({ page }) => {
   await page.setViewportSize(mobile)
   await page.goto('http://127.0.0.1:4174/?demo=1')

@@ -1,6 +1,7 @@
-import { useEffect, useState, useRef, type CSSProperties } from 'react'
+import { useEffect, useState, useRef, type RefObject } from 'react'
 import type { Match, Mode, Seat, Fighter, Sign } from '../shared'
 import { CutawayScene } from './Cutaways'
+import { MayhemStage } from './MayhemStage'
 import { Streaks } from './Streaks'
 import { impact, chime, fanfare } from './audio'
 import {
@@ -311,16 +312,19 @@ export function Attack({
   damage,
   ko,
   reverse,
+  seed,
 }: {
   name: Match['attack']
   damage: number
   ko: boolean
   reverse: boolean
+  /** Both players share it, so they see the same tumble. */
+  seed: string
 }) {
   const numbers = name === 'Six Seven'
   useEffect(() => impact(name), [name])
   if (name !== 'Aura Overload' && name !== 'Six Seven')
-    return <CutawayScene name={name} damage={damage} reverse={reverse} ko={ko} />
+    return <CutawayScene name={name} damage={damage} reverse={reverse} ko={ko} seed={seed} />
   return (
     <div className={'fx ' + (reverse ? 'reverse' : '') + (ko ? ' ko' : '')} aria-label={name}>
       <div className="trail" />
@@ -332,21 +336,7 @@ export function Attack({
       ) : (
         <div className="orb" />
       )}
-      <div className="smash">
-        <div className="shock" />
-        {Array.from({ length: 38 }, (_, i) => (
-          <i
-            key={i}
-            style={
-              {
-                '--a': i * 137 + 'deg',
-                '--d': 9 + (i % 9) * 2 + 'vmin',
-                '--speed': 0.35 + (i % 7) * 0.08 + 's',
-              } as CSSProperties
-            }
-          />
-        ))}
-      </div>
+      <MayhemStage move={name} target={reverse ? 0 : 1} ko={ko} seed={seed} />
       <div className="hit">
         <b>−{damage}</b>
       </div>
@@ -392,6 +382,27 @@ function useForgotten(step: string, active: boolean) {
   }, [step, active])
   return active && forgotten === step
 }
+/** A quick hop for each sign that lands, so progress shows on the fighter too. */
+function useJab(fighters: RefObject<(HTMLElement | null)[]>, seat: Seat, progress: number) {
+  useEffect(() => {
+    const fighter = fighters.current[seat]
+    if (!progress || !fighter || fighter.closest('.reduced')) return
+    const ahead = seat ? -1 : 1
+    const hop = fighter.animate(
+      [
+        { transform: 'none' },
+        { transform: 'translate(0, 3%) scale(1.09, 0.88)', offset: 0.25 },
+        {
+          transform: `translate(${ahead * 5}%, -7%) rotate(${ahead * 7}deg) scale(0.94, 1.1)`,
+          offset: 0.55,
+        },
+        { transform: 'none' },
+      ],
+      { duration: 300, easing: 'ease-out' },
+    )
+    return () => hop.cancel()
+  }, [fighters, seat, progress])
+}
 export function Arena({
   match: m,
   seat,
@@ -403,6 +414,7 @@ export function Arena({
     attack = m.phase === 'attack',
     index = me.progress
   const next = m.sequence[index]
+  const ko = attack && m.players.some((p) => p?.hp === 0)
   const memory = m.mode === 'memory'
   const recall = memory && m.phase === 'battle'
   const forgotten = useForgotten([m.turn, index, me.alt].join(), recall)
@@ -413,8 +425,11 @@ export function Arena({
   useEffect(() => {
     if (index > 0) chime(index)
   }, [index])
+  const fighters = useRef<(HTMLElement | null)[]>([])
+  useJab(fighters, 0, m.players[0]!.progress)
+  useJab(fighters, 1, m.players[1]!.progress)
   return (
-    <section className={'arena ' + (attack ? 'striking' : '')}>
+    <section className={'arena ' + (attack ? 'striking' : '') + (ko ? ' final' : '')}>
       <div className="hud">
         {seats.map((i) => (
           <Health
@@ -432,7 +447,20 @@ export function Arena({
         {seats.map((i) => (
           <div
             key={i}
-            className={'fighter p' + i + (attack ? (m.winner === i ? ' casting' : ' hitstop') : '')}
+            ref={(element) => {
+              fighters.current[i] = element
+            }}
+            className={
+              'fighter p' +
+              i +
+              (!attack
+                ? m.phase === 'countdown'
+                  ? ' entering'
+                  : ''
+                : m.winner === i
+                  ? ' casting'
+                  : ' hitstop' + (m.attack === 'Alien Pickup' ? ' lifted' : ''))
+            }
           >
             {faceOff && i === seat ? (
               <Picture stream={call.own!} own label="Your camera" />
@@ -446,7 +474,8 @@ export function Arena({
             key={m.turn}
             name={m.attack}
             damage={m.damage}
-            ko={m.players.some((p) => p?.hp === 0)}
+            seed={m.turn}
+            ko={ko}
             reverse={m.winner === 1}
           />
         ) : m.phase === 'battle' ? (
@@ -551,6 +580,7 @@ export function Results({
   return (
     <section className="results center">
       {win === seat && <Streaks />}
+      <MayhemStage move="Aftermath" target={win ? 0 : 1} ko={false} seed={m.room + m.round} />
       <div className="eyebrow">
         <Crown /> {m.round} rounds • {p.hp} HP left
       </div>
@@ -643,6 +673,7 @@ export function Practice({
           damage={combo.includes('67') ? 50 : 34}
           ko={false}
           reverse={false}
+          seed={'practice' + round}
         />
       )}
     </section>
