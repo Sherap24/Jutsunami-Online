@@ -2,7 +2,7 @@
 
 **[Play online](https://jutsunami.playa.workers.dev/)** · [Watch the demo, no webcam needed](https://jutsunami.playa.workers.dev/?demo=1) · [How it works](ARCHITECTURE.md)
 
-[![A duel: the fox lands Alien Pickup, then the tiger answers with Touch Grass](docs/media/gameplay.gif)](https://jutsunami.playa.workers.dev/?demo=1)
+[![A duel: a boxing glove, a flying saucer and falling cows launch the fighters, then a knockout sticks the tiger to the glass](docs/media/gameplay.gif)](https://jutsunami.playa.workers.dev/?demo=1)
 
 _Highlights from a two-player match on a local server. Signs came from the development keyboard shortcut, not a camera._
 
